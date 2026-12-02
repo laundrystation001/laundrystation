@@ -1,0 +1,177 @@
+import { randomUUID } from 'node:crypto'
+import { shops } from '../src/shops.js'
+import { services } from '../src/services.js'
+import { amountPaid, expenseCategories, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from '../src/orderValues.js'
+
+const demoCustomers = [{ phone: '0000000001', name: 'Demo Customer' }]
+
+export function requireValue(condition, message) {
+  if (!condition) throw Object.assign(new Error(message), { status: 400 })
+}
+
+function field(value, limit, label, required = true) {
+  requireValue(typeof value === 'string' && value.trim().length <= limit, `Check ${label}.`)
+  const result = value.trim()
+  requireValue(!required || result, `Enter ${label}.`)
+  return result
+}
+
+function phoneNumber(value) {
+  const phone = normalizePhone(value)
+  requireValue(/^\d{10}$/.test(phone), 'Enter a 10-digit phone number, optionally with +91.')
+  return phone
+}
+
+function shopId(value) {
+  requireValue(shops.some((shop) => shop.id === value), 'Choose a shop.')
+  return value
+}
+
+function dateField(value, label) {
+  requireValue(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value), `Enter ${label}.`)
+  const date = new Date(value + 'T00:00:00Z')
+  requireValue(Number.isFinite(+date) && date.toISOString().slice(0, 10) === value, `Enter a valid ${label}.`)
+  return value
+}
+
+function money(value, allowZero = false) {
+  requireValue(typeof value === 'string' && /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(value), 'Enter a valid amount.')
+  const paise = toPaise(value)
+  requireValue(Number.isSafeInteger(paise) && paise >= (allowZero ? 0 : 1), 'Enter a valid amount.')
+  return paise
+}
+
+function orderLines(values) {
+  requireValue(Array.isArray(values) && values.length > 0 && values.length <= 100, 'Enter between 1 and 100 lines.')
+  return values.map((input) => {
+    requireValue(input && typeof input === 'object', 'Check the order lines.')
+    const { unit, quantity, price } = input
+    requireValue(unit === 'item' || unit === 'kg', 'Choose a billing unit.')
+    const pattern = unit === 'kg' ? /^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/ : /^\d+$/
+    requireValue(typeof quantity === 'string' && pattern.test(quantity) && Number(quantity) > 0, 'Enter a valid quantity or weight.')
+    money(price, true)
+    const line = {
+      id: randomUUID(), unit, quantity, price,
+      description: field(input.description, 120, 'a garment or service'),
+      notes: field(input.notes ?? '', 500, 'notes', false),
+    }
+    requireValue(Number.isSafeInteger(lineTotal(line)), 'Enter smaller quantities or amounts.')
+    return line
+  })
+}
+
+export function createSampleStore() {
+  const orders = []
+  const payments = []
+  const expenses = []
+  const requests = []
+  const operations = new Map()
+  let nextReceipt = 1
+
+  function addPayment(order, { amount, method, shop, actor, at }) {
+    const record = { id: randomUUID(), orderId: order.id, receipt: order.receipt, amount, method, shop, actor, at, date: shopDate(new Date(at)) }
+    payments.push(record)
+    return record
+  }
+
+  function createOrder(input, actor, at) {
+    const request = input.requestId && requests.find((record) => record.id === input.requestId)
+    requireValue(!input.requestId || (request && !request.orderId), 'This request is no longer awaiting confirmation.')
+    const source = request ? 'Website' : input.source
+    requireValue(['Walk-in', 'Website', 'WhatsApp'].includes(source) && (source !== 'Website' || request), 'Choose a valid order source.')
+    const shop = shopId(input.shop)
+    const phone = phoneNumber(input.phone)
+    const customer = field(input.customer, 100, 'a customer name')
+    const dueDate = dateField(input.dueDate, 'a due date')
+    requireValue(dueDate >= shopDate(new Date(at)), 'Choose today or a later due date.')
+    const lines = orderLines(input.lines)
+    const total = lines.reduce((sum, line) => sum + lineTotal(line), 0)
+    const advance = money(input.advance || '0', true)
+    requireValue(Number.isSafeInteger(total) && advance <= total, 'The advance cannot exceed the order total.')
+    const method = advance ? field(input.method, 60, 'an advance method') : ''
+    const paymentShop = advance ? shopId(input.paymentShop) : null
+    const returnLocation = field(input.returnLocation ?? '', 200, 'return location', false)
+    const order = {
+      id: randomUUID(), receipt: `DEMO-${String(nextReceipt++).padStart(5, '0')}`,
+      source, shop, customer, phone, dueDate, lines, total, actor, at, date: shopDate(new Date(at)),
+      returnLocation, status: 'Received', history: [{ action: 'Received', actor, at }],
+    }
+    orders.push(order)
+    if (advance) addPayment(order, { amount: advance, method, shop: paymentShop, actor, at })
+    if (request) request.orderId = order.id
+    return order
+  }
+
+  function createRequest(input, at) {
+    requireValue(!input.website, 'Unable to accept the request.')
+    requireValue(services.includes(input.service), 'Choose a service.')
+    requireValue(['Drop-off', 'Pickup'].includes(input.handoff), 'Choose drop-off or pickup.')
+    const request = {
+      id: randomUUID(), source: 'Website', at,
+      customer: field(input.customer, 100, 'a customer name'),
+      phone: phoneNumber(input.phone), shop: shopId(input.shop), service: input.service,
+      handoff: input.handoff, area: field(input.area ?? '', 200, 'a pickup address or area', input.handoff === 'Pickup'),
+      time: field(input.time ?? '', 100, 'a preferred time', false),
+      notes: field(input.notes ?? '', 500, 'notes', false),
+    }
+    requests.push(request)
+    return { id: request.id }
+  }
+
+  function changeStatus(input, actor, at) {
+    const order = orders.find((record) => record.id === input.orderId)
+    requireValue(order && order.status === input.expectedStatus, 'The order has changed. Refresh and try again.')
+    const next = orderStatuses[orderStatuses.indexOf(order.status) + 1]
+    requireValue(next && (input.status === next || input.status === 'Cancelled'), 'This status change is unavailable.')
+    const note = input.status === 'Cancelled' ? field(input.note, 500, 'a cancellation reason') : ''
+    order.status = input.status
+    order.history.push({ action: input.status, actor, at, note })
+    return order
+  }
+
+  function recordPayment(input, actor, at) {
+    const order = orders.find((record) => record.id === input.orderId)
+    requireValue(order && order.status !== 'Cancelled', 'This order cannot accept a payment.')
+    const amount = money(input.amount)
+    requireValue(amount <= order.total - amountPaid(order, payments), 'The payment exceeds the outstanding balance.')
+    return addPayment(order, { amount, method: field(input.method, 60, 'a payment method'), shop: shopId(input.shop), actor, at })
+  }
+
+  function recordExpense(input, actor, at) {
+    requireValue(expenseCategories.includes(input.category), 'Choose an expense category.')
+    const date = dateField(input.date, 'an expense date')
+    requireValue(date <= shopDate(new Date(at)), 'An expense paid date cannot be in the future.')
+    const record = {
+      id: randomUUID(), amount: money(input.amount), category: input.category, date, at, actor,
+      shop: shopId(input.shop), method: field(input.method, 60, 'a payment method'),
+      note: field(input.note ?? '', 500, 'an expense note', false),
+    }
+    expenses.push(record)
+    return record
+  }
+
+  const actions = { createOrder, changeStatus, recordPayment, recordExpense }
+
+  return {
+    snapshot() {
+      const customers = new Map(demoCustomers.map((customer) => [customer.phone, customer]))
+      for (const order of orders) customers.set(order.phone, { phone: order.phone, name: order.customer })
+      return { orders, payments, expenses, requests, customers: [...customers.values()] }
+    },
+
+    run(action, input, actor) {
+      const { operationId, ...payload } = input
+      requireValue(typeof operationId === 'string' && /^[0-9a-f-]{36}$/i.test(operationId), 'Try this operation again.')
+      const key = JSON.stringify([actor, action, operationId])
+      const signature = JSON.stringify(payload)
+      const existing = operations.get(key)
+      requireValue(!existing || existing.signature === signature, 'This operation has already been used.')
+      if (existing) return existing.result
+      const at = new Date().toISOString()
+      const result = action === 'createRequest' ? createRequest(payload, at) : actions[action](payload, actor, at)
+      const snapshot = structuredClone(result)
+      operations.set(key, { signature, result: snapshot })
+      return snapshot
+    },
+  }
+}

@@ -1,9 +1,11 @@
 import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
+import { sampleMode } from './backendMode'
 import Website from './Website'
 import './styles.css'
 
-const Dashboard = import.meta.env.DEV ? lazy(() => import('./Dashboard')) : null
+const Dashboard = ((import.meta.env.DEV && sampleMode) ||
+  (import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)) ? lazy(() => import('./Dashboard')) : null
 const path = window.location.pathname.replace(/\/+$/, '') || '/'
 
 function App() {

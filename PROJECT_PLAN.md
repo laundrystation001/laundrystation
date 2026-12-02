@@ -3,7 +3,11 @@
 ## Project goal
 Build a simple, mobile-friendly system for Laundry Station with a public website and a private dashboard for its two shops. The first priority is replacing the paper order register for walk-in customers, while keeping the design ready for website and WhatsApp orders later.
 
-**Domain:** `laundrystations.in` (as provided by the owner; verify spelling before deployment)
+**Domain:** `laundrystations.in` (confirmed by the owner).
+
+**Business WhatsApp:** `+91 63982 29832`.
+
+**Delivery:** Minimum order ₹400 at distances under 10 km.
 
 ## Confirmed shop locations
 1. **Mussoorie Road:** C32H+PWP, Mussoorie Rd, near DIT University, Salan Gaon, Bhagwant Pur, Dehradun, Kirsali Gaon, Uttarakhand 248009.
@@ -74,7 +78,7 @@ A photo of the Laundry Station rate card was shared. It lists dry cleaning, laun
 
 ## Delivery phases
 ### Phase 1 — Confirm requirements
-Confirm current service rates, laundry-by-kg pricing, units, shop hours/phones, payment methods, default due-date rules, pickup/delivery and cross-shop handoff rules, printer format, and any tax/invoice requirements.
+Confirm current service rates, laundry-by-kg pricing, units, shop hours/phone numbers, payment methods, default due-date rules, pickup and cross-shop handoff rules, printer format, and any tax/invoice requirements.
 
 ### Phase 2 — Build order core
 Implement authentication, shop selection, customer lookup, order entry, unique receipt IDs, order search/status, payment recording, and a print-friendly slip. Test with sample data only.
@@ -89,7 +93,6 @@ Build the website, connect domain, and route online requests into the same order
 Start with prefilled/manual WhatsApp flow; evaluate official automation and costs later. Resolve access and correct duplicates/listings in Google Business Profiles after the core system is stable.
 
 ## Decisions still needed
-- Verify domain spelling: `laundrystations.in` versus earlier mention `laundrystation.in`.
 - Confirm all price-card rates and billing units.
 - Confirm phone numbers, shop hours, payment methods, advance/credit rules, and due-date defaults.
 - Confirm which user account should be the owner/admin and whether both users can edit/cancel any order.
@@ -126,7 +129,7 @@ The website is a distinct customer-facing experience that shares the same backen
 6. Shop can share the confirmed summary or receipt via a prefilled WhatsApp message. The website must clearly distinguish request confirmation from order acceptance and final price.
 
 ### Website requirements and safeguards
-- Use the registered domain after verifying whether it is `laundrystations.in` or `laundrystation.in`.
+- Use the confirmed domain `laundrystations.in`.
 - Keep customer-facing pages public, but keep all dashboard routes and customer/order data private behind authentication and backend access rules.
 - Validate form inputs, normalize Indian phone numbers, provide clear success/error states, and protect the request form from spam (rate limits or a lightweight anti-spam check).
 - Collect only information needed to respond to the request. Explain that submitting a request does not finalize price or pickup until the shop confirms.

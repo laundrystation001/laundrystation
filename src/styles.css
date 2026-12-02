@@ -32,16 +32,6 @@ a:focus-visible,
   margin-inline: auto;
 }
 
-.site-header {
-  min-height: 4.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-  padding-block: 0.85rem;
-}
-
 .wordmark {
   font-weight: 800;
   letter-spacing: -0.035em;
@@ -57,15 +47,6 @@ nav {
 
 nav a {
   font-weight: 600;
-}
-
-.hero {
-  background: #eae2fb;
-  border-block: 1px solid #dcd0f1;
-}
-
-.hero-content {
-  padding-block: clamp(3.5rem, 9vw, 7rem);
 }
 
 h1,
@@ -91,11 +72,6 @@ h3 {
   margin-bottom: 0.7rem;
 }
 
-.hero p {
-  font-size: 1.15rem;
-  margin-block: 1.25rem 1.75rem;
-}
-
 .button {
   display: inline-block;
   padding: 0.75rem 1.1rem;
@@ -118,20 +94,10 @@ h3 {
   border-top: 1px solid #e1dce7;
 }
 
-.services,
 .shop-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 0.75rem 1rem;
-}
-
-.services {
-  margin: 0;
-  padding-inline-start: 1.25rem;
-}
-
-.services li::marker {
-  color: #53368d;
 }
 
 .card,
@@ -325,5 +291,117 @@ button.button {
 @media (max-width: 36rem) {
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.entry-fields {
+  margin: 0;
+}
+
+.counter-bar,
+.counter-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.counter-nav {
+  padding-block: 1rem;
+  border-block: 1px solid #dcd4e5;
+}
+
+.counter-nav [aria-current],
+.secondary-button[aria-pressed="true"] {
+  background: #eae2fb;
+  border-color: #53368d;
+}
+
+.counter-section {
+  margin-top: 2rem;
+}
+
+.counter-section .form-grid,
+.order-form > .button {
+  margin-top: 1rem;
+}
+
+.order-list {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.order-list li,
+.order-list button {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.order-list button {
+  text-align: left;
+}
+
+.order-list button,
+.order-details,
+.counter-section .card {
+  overflow-wrap: anywhere;
+}
+
+.order-details,
+.detail-form {
+  margin-block: 1rem;
+}
+
+.detail-form button {
+  align-self: end;
+}
+
+.customer-slip {
+  overflow-wrap: anywhere;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+}
+
+.summary-grid dd {
+  margin: 0.5rem 0 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.form-trap {
+  position: absolute;
+  inset-inline-start: -10000px;
+}
+
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+@media print {
+  body:has(.customer-slip) {
+    background: #fff;
+    color: #000;
+  }
+
+  body:has(.customer-slip) :not(.customer-slip, .customer-slip *, :has(.customer-slip)) {
+    display: none;
+  }
+
+  .dashboard:has(.customer-slip),
+  .order-details:has(.customer-slip),
+  .counter-section:has(.customer-slip) {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 }

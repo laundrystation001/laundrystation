@@ -1,4 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { dataApi } from './dataClient'
+import { sampleMode } from './backendMode'
+import Finance from './Finance'
+import Orders from './Orders'
 import { shops } from './shops'
 import WalkInOrder from './WalkInOrder'
 
@@ -12,10 +16,41 @@ function readShopPreference() {
   }
 }
 
-export default function Dashboard() {
+const tabs = { orders: 'Orders', entry: 'New order', requests: 'Website requests', finance: 'Finance' }
+
+function Counter({ actor, canCancel, signOut }) {
+  const [tab, setTab] = useState('entry')
   const [shopId, setShopId] = useState(readShopPreference)
   const [preferenceUnavailable, setPreferenceUnavailable] = useState(false)
+  const [snapshot, setSnapshot] = useState(null)
+  const [selectedOrder, setSelectedOrder] = useState(null)
+  const [sampleRequest, setSampleRequest] = useState(null)
+  const [entryVersion, setEntryVersion] = useState(0)
+  const [draftDirty, setDraftDirty] = useState(false)
+  const [error, setError] = useState('')
   const selectedShop = shops.find((shop) => shop.id === shopId)
+
+  async function refresh() {
+    try {
+      const data = await dataApi('snapshot')
+      setSnapshot(data)
+      setError('')
+    } catch (failure) {
+      setError(failure.message)
+    }
+  }
+
+  useEffect(() => { refresh() }, [])
+
+  useEffect(() => {
+    if (!draftDirty) return
+    function warnBeforeLeaving(event) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warnBeforeLeaving)
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
+  }, [draftDirty])
 
   function selectShop(id) {
     setShopId(id)
@@ -27,35 +62,180 @@ export default function Dashboard() {
     }
   }
 
+  function openTab(next) {
+    setTab(next)
+    refresh()
+  }
+
+  function saveOrder(order) {
+    setDraftDirty(false)
+    setEntryVersion((version) => version + 1)
+    setSampleRequest(null)
+    setSelectedOrder(order.id)
+    openTab('orders')
+  }
+
+  function reviewRequest(request) {
+    if (sampleRequest?.id !== request.id) {
+      if (draftDirty && !window.confirm('Discard the unfinished order and review this request instead?')) return
+      setDraftDirty(false)
+      setEntryVersion((version) => version + 1)
+      selectShop(request.shop)
+      setSampleRequest(request)
+    }
+    setTab('entry')
+  }
+
+  function leaveCounter() {
+    if (!draftDirty || window.confirm('Sign out and discard the unfinished order?')) signOut()
+  }
+
   return (
-    <main className="wrap section dashboard">
-      <a href="/" className="wordmark">Laundry Station</a>
-      <h1>Counter dashboard</h1>
-      <p>Development preview. Use sample records only.</p>
-      <WalkInOrder shop={selectedShop}>
-        <fieldset>
-          <legend>Choose the shop receiving the order</legend>
+    <>
+      <div className="counter-bar">
+        <p>Staff profile <strong>{actor}</strong></p>
+        <button className="secondary-button" type="button" onClick={leaveCounter}>Sign out</button>
+      </div>
+      <nav className="counter-nav" aria-label="Counter navigation">
+        {Object.entries(tabs).map(([id, label]) => (
+          <button className="secondary-button" type="button" key={id}
+            aria-current={tab === id ? 'page' : undefined} onClick={() => openTab(id)}>{label}</button>
+        ))}
+        <button className="secondary-button" type="button" onClick={refresh}>Refresh</button>
+      </nav>
+      {error && <p className="order-error" role="alert">{error} Use Refresh to retry.</p>}
+      {!snapshot && !error && <p role="status">{sampleMode ? 'Loading sample records…' : 'Loading records…'}</p>}
+      {snapshot && (
+        <div hidden={tab !== 'entry'}>
+          <WalkInOrder key={entryVersion} shop={selectedShop} sampleRequest={sampleRequest}
+            customers={snapshot.customers} orders={snapshot.orders} onSaved={saveOrder}
+            onEdit={() => setDraftDirty(true)}>
+            <fieldset>
+              <legend>Choose the shop receiving the order</legend>
+              <div className="shop-grid">
+                {shops.map((shop) => (
+                  <label className="shop-option" key={shop.id}>
+                    <input type="radio" required name="shop" value={shop.id}
+                      checked={shop.id === shopId} onChange={() => selectShop(shop.id)} />
+                    {shop.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p role="status">
+              {selectedShop ? `Selected shop: ${selectedShop.name}` : 'Select a shop to begin.'}
+              {preferenceUnavailable && ' This browser could not remember your selection.'}
+            </p>
+          </WalkInOrder>
+        </div>
+      )}
+      {snapshot && tab === 'orders' && (
+        <Orders snapshot={snapshot} selectedId={selectedOrder} setSelectedId={setSelectedOrder} canCancel={canCancel} onChange={refresh} />
+      )}
+      {snapshot && tab === 'finance' && <Finance snapshot={snapshot} shopId={shopId} onChange={refresh} />}
+      {snapshot && tab === 'requests' && (
+        <section className="counter-section">
+          <h2>Website requests</h2>
+          {snapshot.requests.length === 0 && <p>{sampleMode ? <>No sample requests. Submit one from the <a href="/#request">home page</a>.</> : 'No website requests.'}</p>}
           <div className="shop-grid">
-            {shops.map((shop) => (
-              <label className="shop-option" key={shop.id}>
-                <input
-                  type="radio"
-                  required
-                  name="shop"
-                  value={shop.id}
-                  checked={shop.id === shopId}
-                  onChange={() => selectShop(shop.id)}
-                />
-                {shop.name}
-              </label>
+            {snapshot.requests.map((request) => (
+              <article className="card" key={request.id}>
+                <h3>{request.service}</h3>
+                <p>{request.customer} · {request.phone}</p>
+                <p>{shops.find((shop) => shop.id === request.shop)?.name} · {request.handoff}</p>
+                {request.area && <p>{request.area} {request.time}</p>}
+                {request.notes && <p>{request.notes}</p>}
+                {request.orderId ? (
+                  <>
+                    <p>Confirmed</p>
+                    <button type="button" className="secondary-button" onClick={() => {
+                      setSelectedOrder(request.orderId)
+                      openTab('orders')
+                    }}>Open confirmed order</button>
+                  </>
+                ) : (
+                  <>
+                    <p>Awaiting shop confirmation</p>
+                    <button type="button" className="secondary-button" onClick={() => reviewRequest(request)}>
+                      Review request
+                    </button>
+                  </>
+                )}
+              </article>
             ))}
           </div>
-        </fieldset>
-        <p role="status">
-          {selectedShop ? `Selected shop: ${selectedShop.name}` : 'Select a shop to begin.'}
-          {preferenceUnavailable && ' This browser could not remember your selection.'}
-        </p>
-      </WalkInOrder>
+        </section>
+      )}
+    </>
+  )
+}
+
+export default function Dashboard() {
+  const [session, setSession] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function loadSession() {
+    try {
+      setSession(await dataApi('session'))
+      setError('')
+    } catch (failure) {
+      setError(failure.message)
+    }
+  }
+
+  useEffect(() => { loadSession() }, [])
+
+  async function switchSession(input) {
+    setBusy(true)
+    try {
+      const next = await dataApi(input ? 'login' : 'logout', input ?? {})
+      setError('')
+      if (sampleMode && !input) await loadSession()
+      else setSession(next)
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="wrap section dashboard">
+      <header className="dashboard-header">
+        <a href="/" className="wordmark">Laundry Station</a>
+        <h1>Counter dashboard</h1>
+        {sampleMode && <p>Development preview. Use fictional records only. Records clear when the dev server stops.</p>}
+      </header>
+      {error && <p className="order-error" role="alert">{error}</p>}
+      {!session && !error && <p role="status">{sampleMode ? 'Checking demo session…' : 'Checking sign-in…'}</p>}
+      {!session && error && <button className="secondary-button" onClick={loadSession}>Retry</button>}
+      {session?.actor ? <Counter actor={session.actor} canCancel={sampleMode || session.canCancel} signOut={() => switchSession()} /> : session && (
+        sampleMode ? (
+          <section className="card order-form">
+            <h2>Choose a demo staff profile</h2>
+            <div className="counter-bar">
+              {session.staff.map((actor) => (
+                <button type="button" className="button" disabled={busy} key={actor} onClick={() => switchSession({ actor })}>{actor}</button>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <form className="card order-form" onSubmit={(event) => {
+            event.preventDefault()
+            const fields = new FormData(event.currentTarget)
+            switchSession({ email: fields.get('email'), password: fields.get('password'), remember: fields.has('remember') })
+          }}>
+            <h2>Staff sign-in</h2>
+            <fieldset className="entry-fields form-grid" disabled={busy}>
+              <label>Email <input name="email" type="email" autoComplete="username" required /></label>
+              <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
+              <label className="shop-option full-width"><input name="remember" type="checkbox" /> Remember this trusted device</label>
+              <button type="submit" className="button">{busy ? 'Signing in…' : 'Sign in'}</button>
+            </fieldset>
+          </form>
+        )
+      )}
     </main>
   )
 }

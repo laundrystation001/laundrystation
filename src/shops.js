@@ -11,3 +11,7 @@ export const shops = [
     address: 'Canal Rd, Kishanpur, Dehradun, Uttarakhand 248009',
   },
 ]
+
+export function shopName(id) {
+  return shops.find((shop) => shop.id === id)?.name ?? 'Unknown shop'
+}
