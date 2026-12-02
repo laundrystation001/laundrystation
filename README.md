@@ -11,7 +11,13 @@ npm ci
 npm run dev
 ```
 
-Open the URL shown in the terminal. The home page lists services and both shop locations. Add `/dashboard` to the URL to test the counter dashboard's shop selector. Select a shop and refresh to check that the browser remembers it.
+Open the URL shown in the terminal. The home page lists services and both shop locations. Add `/dashboard` to the URL to try the walk-in order form.
+
+1. Select a receiving shop.
+2. Enter `Demo Customer` and `0000000001`.
+3. Enter a sample service, quantity or weight, and unit price. Use **Add line** for another item.
+4. Choose a due date. Try entering an advance and a sample payment method.
+5. Select **Preview draft receipt** and check the shop, line totals, and balance.
 
 To check the production build, run:
 
@@ -20,4 +26,4 @@ npm run build
 npm run preview
 ```
 
-The dashboard is available through the development server only. Its browser storage holds only the selected shop ID. Orders and customer records require authenticated shared storage in a later stage.
+The dashboard is available through the development server only. Its browser storage holds only the selected shop ID. The form previews a draft in memory and clears it on refresh. Orders and customer records require authenticated shared storage in a later stage.
