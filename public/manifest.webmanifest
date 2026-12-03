@@ -1,0 +1,16 @@
+{
+  "name": "Laundry Station Counter",
+  "short_name": "Laundry Station",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fc",
+  "theme_color": "#1745df",
+  "icons": [
+    {
+      "src": "/laundry-logo.webp",
+      "sizes": "101x144",
+      "type": "image/webp"
+    }
+  ]
+}

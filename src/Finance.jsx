@@ -73,6 +73,77 @@ function ExpenseForm({ shopId, today, onChange }) {
   )
 }
 
+const customerColumns = [
+  ['Customer', (row) => row.name],
+  ['Phone', (row) => row.phone],
+  ['Orders', (row) => row.orders],
+  ['Total INR', (row) => row.total / 100],
+]
+
+function buildCustomerStats(orders) {
+  const byPhone = new Map()
+  for (const order of orders) {
+    if (order.status === 'Cancelled') continue
+    const current = byPhone.get(order.phone) ?? { phone: order.phone, name: order.customer, orders: 0, total: 0 }
+    current.name = order.customer
+    current.orders += 1
+    current.total += order.total
+    byPhone.set(order.phone, current)
+  }
+  const all = Array.from(byPhone.values())
+  const repeat = all.filter((c) => c.orders >= 2).sort((a, b) => b.orders - a.orders || b.total - a.total)
+  return { totalCustomers: all.length, repeatCount: repeat.length, newCount: all.length - repeat.length, topRepeat: repeat.slice(0, 5), all }
+}
+
+function DailyCashChart({ payments, expenses }) {
+  const days = new Map()
+  for (const p of payments) {
+    const entry = days.get(p.date) ?? { date: p.date, in: 0, out: 0 }
+    entry.in += p.amount
+    days.set(p.date, entry)
+  }
+  for (const e of expenses) {
+    const entry = days.get(e.date) ?? { date: e.date, in: 0, out: 0 }
+    entry.out += e.amount
+    days.set(e.date, entry)
+  }
+  const series = Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date)).slice(-10)
+  if (series.length === 0) return null
+  const maxVal = Math.max(1, ...series.flatMap((d) => [d.in, d.out]))
+
+  return (
+    <div className="card">
+      <div className="chart-header">
+        <h3>Cash In vs. Expenses Out</h3>
+        <div className="chart-legend">
+          <span className="legend-in">Collected</span>
+          <span className="legend-out">Expenses</span>
+        </div>
+      </div>
+      <div className="bar-chart" role="img" aria-label="Daily payments collected versus expenses paid">
+        {series.map((d) => (
+          <div className="bar-group" key={d.date}>
+            <div className="bar-pair">
+              <div className="bar-in" style={{ height: `${Math.max(4, Math.round((d.in / maxVal) * 100))}%` }} title={`Collected: ${formatMoney(d.in)}`} />
+              <div className="bar-out" style={{ height: `${Math.max(4, Math.round((d.out / maxVal) * 100))}%` }} title={`Expenses: ${formatMoney(d.out)}`} />
+            </div>
+            <span className="bar-label">{d.date.slice(5)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function groupBySum(records, getKey) {
+  const totals = new Map()
+  for (const record of records) {
+    const key = String(getKey(record) ?? '').trim() || 'Unspecified'
+    totals.set(key, (totals.get(key) ?? 0) + record.amount)
+  }
+  return Array.from(totals.entries())
+}
+
 export default function Finance({ snapshot, shopId, onChange }) {
   const today = shopDate()
   const [from, setFrom] = useState(today)
@@ -89,6 +160,28 @@ export default function Finance({ snapshot, shopId, onChange }) {
   const spent = expenses.reduce((sum, expense) => sum + expense.amount, 0)
   const paymentsThroughEnd = snapshot.payments.filter((payment) => payment.date <= to)
   const outstanding = activeOrders.reduce((sum, order) => sum + order.total - amountPaid(order, paymentsThroughEnd), 0)
+  const paymentsByMethod = groupBySum(payments, (payment) => payment.method)
+  const expensesByMethod = groupBySum(expenses, (expense) => expense.method)
+  const expensesByCategory = groupBySum(expenses, (expense) => expense.category)
+  const netByMethod = (() => {
+    const totals = new Map()
+    for (const [method, amount] of paymentsByMethod) totals.set(method, (totals.get(method) ?? 0) + amount)
+    for (const [method, amount] of expensesByMethod) totals.set(method, (totals.get(method) ?? 0) - amount)
+    return Array.from(totals.entries())
+  })()
+  const customerStats = buildCustomerStats(
+    snapshot.orders.filter((order) => !shop || order.shop === shop),
+  )
+  const collectionPct = booked > 0 ? Math.min(100, Math.round((paid / booked) * 100)) : 0
+  const maxExpenseCat = Math.max(1, ...expensesByCategory.map(([, amount]) => amount))
+
+  function downloadFullBackup() {
+    const stamp = today
+    download(`orders-${stamp}`, orderColumns, snapshot.orders)
+    setTimeout(() => download(`payments-${stamp}`, [['Receipt', (row) => row.receipt], ...moneyColumns], snapshot.payments), 200)
+    setTimeout(() => download(`expenses-${stamp}`, [['Category', (row) => row.category], ...moneyColumns, ['Note', (row) => row.note]], snapshot.expenses), 400)
+    setTimeout(() => download(`customers-${stamp}`, customerColumns, customerStats.all), 600)
+  }
 
   return (
     <section className="counter-section">
@@ -107,19 +200,103 @@ export default function Finance({ snapshot, shopId, onChange }) {
       {valid && <>
         <dl className="summary-grid">
           {[
-            ['Order value', booked], ['Payments collected', paid], ['Outstanding customer balance', outstanding],
-            ['Expenses paid', spent], ['Net cash movement', paid - spent],
-          ].map(([label, value]) => (
-            <div className="card" key={label}><dt>{label}</dt><dd>{formatMoney(value)}</dd></div>
+            ['Order value', booked, false],
+            ['Payments collected', paid, false],
+            ['Outstanding customer balance', outstanding, false],
+            ['Expenses paid', spent, false],
+            ['Net cash movement', paid - spent, true],
+          ].map(([label, value, highlight]) => (
+            <div className={highlight ? 'card summary-card-highlight' : 'card'} key={label}>
+              <dt>{label}</dt>
+              <dd>{formatMoney(value)}</dd>
+            </div>
           ))}
         </dl>
         <p>Outstanding covers orders booked in this period, less their payments through the end date. Cash follows the shop that received or paid it.</p>
+        {(paymentsByMethod.length > 0 || expensesByMethod.length > 0 || expensesByCategory.length > 0) && (
+          <div className="finance-breakdowns">
+            {paymentsByMethod.length > 0 && (
+              <div className="card">
+                <h3>Payments collected by method</h3>
+                <dl className="order-amounts">
+                  {paymentsByMethod.map(([method, amount]) => (
+                    <div key={method}><dt>{method}</dt><dd>{formatMoney(amount)}</dd></div>
+                  ))}
+                </dl>
+              </div>
+            )}
+            {expensesByMethod.length > 0 && (
+              <div className="card">
+                <h3>Expenses paid by method</h3>
+                <dl className="order-amounts">
+                  {expensesByMethod.map(([method, amount]) => (
+                    <div key={method}><dt>{method}</dt><dd>{formatMoney(amount)}</dd></div>
+                  ))}
+                </dl>
+              </div>
+            )}
+            {netByMethod.length > 0 && (
+              <div className="card">
+                <h3>Net cash movement by method</h3>
+                <dl className="order-amounts">
+                  {netByMethod.map(([method, amount]) => (
+                    <div key={method}><dt>{method}</dt><dd>{formatMoney(amount)}</dd></div>
+                  ))}
+                </dl>
+              </div>
+            )}
+            {expensesByCategory.length > 0 && (
+              <div className="card">
+                <h3>Expenses by category</h3>
+                <div className="cat-bars">
+                  {expensesByCategory.map(([category, amount]) => (
+                    <div className="cat-bar-row" key={category}>
+                      <div className="cat-bar-meta">
+                        <span>{category}</span>
+                        <strong>{formatMoney(amount)}</strong>
+                      </div>
+                      <div className="cat-bar-track">
+                        <div className="cat-bar-fill" style={{ width: `${Math.max(4, Math.round((amount / maxExpenseCat) * 100))}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="finance-breakdowns">
+          <DailyCashChart payments={payments} expenses={expenses} />
+          <div className="card">
+            <h3>Repeat customers &amp; collection</h3>
+            <dl className="order-amounts">
+              <div><dt>Total unique customers</dt><dd>{customerStats.totalCustomers}</dd></div>
+              <div><dt>Repeat customers (2+ orders)</dt><dd>{customerStats.repeatCount}</dd></div>
+              <div><dt>One-time customers</dt><dd>{customerStats.newCount}</dd></div>
+              <div><dt>Booked collected ratio</dt><dd>{collectionPct}%</dd></div>
+            </dl>
+            {customerStats.topRepeat.length > 0 && (
+              <>
+                <h4 style={{ marginTop: '0.85rem', marginBottom: '0.4rem' }}>Top repeat customers</h4>
+                <ul className="repeat-list">
+                  {customerStats.topRepeat.map((c) => (
+                    <li key={c.phone}>
+                      <span>{c.name} ({c.phone})</span>
+                      <strong>{c.orders} orders · {formatMoney(c.total)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
         <div className="counter-bar">
           <button type="button" className="secondary-button" onClick={() => download('orders', orderColumns, orders)}>Export orders CSV</button>
           <button type="button" className="secondary-button" onClick={() => download('payments', [['Receipt', (row) => row.receipt], ...moneyColumns], payments)}>Export payments CSV</button>
           <button type="button" className="secondary-button" onClick={() => download('expenses', [
             ['Category', (row) => row.category], ...moneyColumns, ['Note', (row) => row.note],
           ], expenses)}>Export expenses CSV</button>
+          <button type="button" className="button" onClick={downloadFullBackup}>Download Full Backup (Sheets/CSV)</button>
         </div>
       </>}
       <ExpenseForm shopId={shopId} today={today} onChange={onChange} />

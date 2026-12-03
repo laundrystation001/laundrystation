@@ -9,3 +9,94 @@ export const serviceCatalog = [
 ]
 
 export const services = serviceCatalog.map(({ name }) => name)
+
+export const serviceCategories = [
+  { id: 'all', label: 'All Services' },
+  { id: 'laundry', label: 'Laundry by Kg' },
+  { id: 'gents-dry-clean', label: "Dry Cleaning (Gent's)" },
+  { id: 'ladies-dry-clean', label: 'Dry Cleaning (Ladies)' },
+  { id: 'home-furnishing', label: 'Home Furnishing' },
+  { id: 'steam-iron', label: 'Steam Iron' },
+  { id: 'addons-packages', label: 'Add-ons & Packages' },
+]
+
+export const serviceItems = [
+  // Laundry by Kg
+  { id: 'laundry-wash-fold', category: 'laundry', name: 'Wash & Fold', price: 60, priceLabel: '₹60', unit: 'Kg', imageKey: 'wash-fold', image: '/services/wash-fold.jpg' },
+  { id: 'laundry-wash-steam-iron', category: 'laundry', name: 'Wash & Steam Iron', price: 80, priceLabel: '₹80', unit: 'Kg', imageKey: 'wash-steam-iron', image: '/services/wash-steam-iron.jpg' },
+  { id: 'laundry-woolen-wash', category: 'laundry', name: 'Woolen Wash', price: 100, priceLabel: '₹100', unit: 'Kg', imageKey: 'woolen-wash', image: '/services/woolen-wash.jpg' },
+  { id: 'laundry-express-wash', category: 'laundry', name: 'Express Wash', price: 150, priceLabel: '₹150', unit: 'Kg', imageKey: 'express-wash', image: '/services/wash-fold.jpg' },
+
+  // Add-ons
+  { id: 'addon-fabric-softener', category: 'addons-packages', name: 'Fabric Softener', price: 50, priceLabel: '₹50', unit: 'cup', note: 'Add-on', imageKey: 'fabric-softener', image: '/services/laundry-addons.jpg' },
+  { id: 'addon-antiseptic', category: 'addons-packages', name: 'Antiseptic Wash', price: 10, priceLabel: '₹10', unit: 'Kg', note: 'Add-on', imageKey: 'antiseptic', image: '/services/laundry-addons.jpg' },
+  { id: 'addon-pods', category: 'addons-packages', name: 'Laundry Pods', price: 40, priceLabel: '₹40', unit: 'pod', note: 'Add-on', imageKey: 'pods', image: '/services/laundry-addons.jpg' },
+  { id: 'addon-hanger-packing', category: 'addons-packages', name: 'Hanger Packing', price: 50, priceLabel: '₹50', unit: 'order', note: 'Add-on', imageKey: 'hanger-packing', image: '/services/coat-blazer.jpg' },
+  { id: 'addon-starch', category: 'addons-packages', name: 'Starch', price: 50, priceLabel: '₹50+', unit: 'order', note: 'Starts from ₹50', imageKey: 'starch', image: '/services/laundry-addons.jpg' },
+
+  // Monthly Packages
+  { id: 'pkg-10kg', category: 'addons-packages', name: '10 Kg Wash & Steam Iron', price: 700, priceLabel: '₹700', unit: 'month', note: 'Monthly Package', imageKey: 'monthly-package-10kg', image: '/services/wash-steam-iron.jpg' },
+  { id: 'pkg-20kg', category: 'addons-packages', name: '20 Kg Wash & Steam Iron', price: 1300, priceLabel: '₹1,300', unit: 'month', note: 'Monthly Package', imageKey: 'monthly-package-20kg', image: '/services/wash-steam-iron.jpg' },
+  { id: 'pkg-50kg', category: 'addons-packages', name: '50 Kg Wash & Steam Iron', price: 3000, priceLabel: '₹3,000', unit: 'month', note: 'Monthly Package', imageKey: 'monthly-package-50kg', image: '/services/wash-steam-iron.jpg' },
+
+  // Dry Cleaning - Gent's
+  { id: 'gents-coat-blazer', category: 'gents-dry-clean', name: 'Coat / Blazer', price: 220, priceLabel: '₹220', unit: 'piece', imageKey: 'coat-blazer', image: '/services/coat-blazer.jpg' },
+  { id: 'gents-suit-2pc', category: 'gents-dry-clean', name: 'Suit (2 pcs)', price: 300, priceLabel: '₹300', unit: 'set', imageKey: 'suit-2pc', image: '/services/coat-blazer.jpg' },
+  { id: 'gents-suit-3pc', category: 'gents-dry-clean', name: 'Suit (3 pcs)', price: 400, priceLabel: '₹400', unit: 'set', imageKey: 'suit-3pc', image: '/services/coat-blazer.jpg' },
+  { id: 'gents-waist-coat', category: 'gents-dry-clean', name: 'Waist Coat', price: 150, priceLabel: '₹150', unit: 'piece', imageKey: 'waist-coat', image: '/services/coat-blazer.jpg' },
+  { id: 'gents-over-coat', category: 'gents-dry-clean', name: 'Over Coat', price: 350, priceLabel: '₹350', unit: 'piece', imageKey: 'over-coat', image: '/services/coat-blazer.jpg' },
+  { id: 'gents-sweater', category: 'gents-dry-clean', name: 'Sweater', price: 120, priceLabel: '₹120 / ₹180', unit: 'piece', note: 'Normal / Heavy', imageKey: 'sweater', image: '/services/woolen-wash.jpg' },
+  { id: 'gents-safari-suit', category: 'gents-dry-clean', name: 'Safari Suit', price: 250, priceLabel: '₹250', unit: 'set', imageKey: 'safari-suit', image: '/services/coat-blazer.jpg' },
+  { id: 'gents-shirt', category: 'gents-dry-clean', name: 'Shirt', price: 100, priceLabel: '₹100', unit: 'piece', imageKey: 'shirt', image: '/services/wash-steam-iron.jpg' },
+  { id: 'gents-tshirt', category: 'gents-dry-clean', name: 'T-Shirt', price: 80, priceLabel: '₹80', unit: 'piece', imageKey: 'tshirt', image: '/services/wash-fold.jpg' },
+  { id: 'gents-jeans-pant', category: 'gents-dry-clean', name: 'Jeans / Pant', price: 100, priceLabel: '₹100', unit: 'piece', imageKey: 'jeans-pant', image: '/services/jeans-pant.jpg' },
+  { id: 'gents-kurta-pajama', category: 'gents-dry-clean', name: 'Kurta Pajama', price: 180, priceLabel: '₹180', unit: 'set', imageKey: 'kurta-pajama', image: '/services/kurta-pajama.jpg' },
+  { id: 'gents-jacket', category: 'gents-dry-clean', name: 'Jacket', price: 150, priceLabel: '₹150 / ₹200 / ₹350', unit: 'piece', note: 'Half / Normal / Leather', imageKey: 'jacket', image: '/services/jacket.jpg' },
+  { id: 'gents-sherwani', category: 'gents-dry-clean', name: 'Sherwani', price: 400, priceLabel: '₹400+', unit: 'set', note: 'Starts from ₹400', imageKey: 'sherwani', image: '/services/kurta-pajama.jpg' },
+  { id: 'gents-track-suit', category: 'gents-dry-clean', name: 'Track Suit', price: 200, priceLabel: '₹200', unit: 'set', imageKey: 'track-suit', image: '/services/jacket.jpg' },
+  { id: 'gents-cap-hat', category: 'gents-dry-clean', name: 'Cap / Hat', price: 100, priceLabel: '₹100', unit: 'piece', imageKey: 'cap-hat', image: '/services/cap-hat.jpg' },
+  { id: 'gents-socks', category: 'gents-dry-clean', name: 'Socks', price: 50, priceLabel: '₹50', unit: 'pair', imageKey: 'socks', image: '/services/socks-undergarment.jpg' },
+  { id: 'gents-undergarment', category: 'gents-dry-clean', name: 'Under Garment', price: 50, priceLabel: '₹50', unit: 'piece', imageKey: 'undergarment', image: '/services/socks-undergarment.jpg' },
+  { id: 'gents-shoe-laundry', category: 'gents-dry-clean', name: 'Shoe Laundry', price: 200, priceLabel: '₹200 / ₹300', unit: 'pair', imageKey: 'shoes', image: '/services/shoes.jpg' },
+
+  // Dry Cleaning - Ladies
+  { id: 'ladies-coat-blazer', category: 'ladies-dry-clean', name: 'Coat / Blazer (Ladies)', price: 220, priceLabel: '₹220', unit: 'piece', imageKey: 'ladies-coat-blazer', image: '/services/coat-blazer.jpg' },
+  { id: 'ladies-over-coat', category: 'ladies-dry-clean', name: 'Over Coat (Ladies)', price: 350, priceLabel: '₹350', unit: 'piece', imageKey: 'ladies-over-coat', image: '/services/coat-blazer.jpg' },
+  { id: 'ladies-salwar-2pc', category: 'ladies-dry-clean', name: 'Salwar Kameez (2 pcs)', price: 180, priceLabel: '₹180 / ₹280', unit: 'set', note: 'Normal / Heavy', imageKey: 'salwar-kameez', image: '/services/salwar-kameez.jpg' },
+  { id: 'ladies-salwar-3pc', category: 'ladies-dry-clean', name: 'Salwar Kameez (3 pcs)', price: 250, priceLabel: '₹250 / ₹350', unit: 'set', note: 'Normal / Heavy', imageKey: 'salwar-kameez-3pc', image: '/services/salwar-kameez.jpg' },
+  { id: 'ladies-saree', category: 'ladies-dry-clean', name: 'Saree', price: 200, priceLabel: '₹200 / ₹300 / ₹350', unit: 'piece', note: 'Normal / Heavy / Silk', imageKey: 'saree', image: '/services/saree.jpg' },
+  { id: 'ladies-sweater-cardigan', category: 'ladies-dry-clean', name: 'Sweater / Cardigan', price: 180, priceLabel: '₹180', unit: 'piece', imageKey: 'cardigan', image: '/services/woolen-wash.jpg' },
+  { id: 'ladies-blouse', category: 'ladies-dry-clean', name: 'Blouse', price: 60, priceLabel: '₹60+', unit: 'piece', note: 'Starts from ₹60', imageKey: 'blouse', image: '/services/salwar-kameez.jpg' },
+  { id: 'ladies-shawl', category: 'ladies-dry-clean', name: 'Shawl', price: 150, priceLabel: '₹150', unit: 'piece', imageKey: 'shawl', image: '/services/saree.jpg' },
+  { id: 'ladies-gown-dress', category: 'ladies-dry-clean', name: 'Gown / Dress', price: 250, priceLabel: '₹250 – ₹1,000', unit: 'piece', note: 'Starts from ₹250', imageKey: 'gown-dress' },
+  { id: 'ladies-lehenga', category: 'ladies-dry-clean', name: 'Lehenga (3 pcs)', price: 400, priceLabel: '₹400 – ₹1,500', unit: 'set', note: 'Starts from ₹400', imageKey: 'lehenga', image: '/services/saree.jpg' },
+  { id: 'ladies-jacket', category: 'ladies-dry-clean', name: 'Jacket (Ladies)', price: 150, priceLabel: '₹150 / ₹200 / ₹350', unit: 'piece', note: 'Half / Normal / Leather', imageKey: 'ladies-jacket', image: '/services/jacket.jpg' },
+  { id: 'ladies-jump-suit', category: 'ladies-dry-clean', name: 'Jump Suit', price: 200, priceLabel: '₹200', unit: 'piece', imageKey: 'jumpsuit' },
+  { id: 'ladies-skirt', category: 'ladies-dry-clean', name: 'Skirt', price: 150, priceLabel: '₹150', unit: 'piece', imageKey: 'skirt' },
+  { id: 'ladies-stole-scarf', category: 'ladies-dry-clean', name: 'Stole / Scarf', price: 100, priceLabel: '₹100', unit: 'piece', imageKey: 'stole-scarf', image: '/services/saree.jpg' },
+  { id: 'ladies-dupatta', category: 'ladies-dry-clean', name: 'Dupatta', price: 60, priceLabel: '₹60 / ₹100', unit: 'piece', note: 'Normal / Heavy', imageKey: 'dupatta', image: '/services/salwar-kameez.jpg' },
+  { id: 'ladies-shoe-laundry', category: 'ladies-dry-clean', name: 'Shoe Laundry (Ladies)', price: 200, priceLabel: '₹200 / ₹300', unit: 'pair', imageKey: 'ladies-shoes', image: '/services/shoes.jpg' },
+
+  // Home Furnishing
+  { id: 'home-blanket-single', category: 'home-furnishing', name: 'Blanket (Single)', price: 250, priceLabel: '₹250', unit: 'piece', imageKey: 'blanket-single' },
+  { id: 'home-blanket-double', category: 'home-furnishing', name: 'Blanket (Double)', price: 400, priceLabel: '₹400', unit: 'piece', imageKey: 'blanket-double' },
+  { id: 'home-quilt', category: 'home-furnishing', name: 'Quilt', price: 300, priceLabel: '₹300 / ₹500', unit: 'piece', note: 'Single / Double', imageKey: 'quilt' },
+  { id: 'home-curtain', category: 'home-furnishing', name: 'Curtain', price: 120, priceLabel: '₹120+', unit: 'panel', note: 'Starts from ₹120/panel', imageKey: 'curtain' },
+  { id: 'home-bedsheet', category: 'home-furnishing', name: 'Bedsheet', price: 60, priceLabel: '₹60 / ₹100', unit: 'piece', note: 'Single / Double', imageKey: 'bedsheet' },
+  { id: 'home-bath-towel', category: 'home-furnishing', name: 'Bath Towel', price: 60, priceLabel: '₹60', unit: 'piece', imageKey: 'bath-towel' },
+  { id: 'home-sofa-cleaning', category: 'home-furnishing', name: 'Sofa Cleaning', price: 350, priceLabel: '₹350', unit: 'seat', imageKey: 'sofa-cleaning' },
+  { id: 'home-soft-toy', category: 'home-furnishing', name: 'Soft Toy', price: 150, priceLabel: '₹150+', unit: 'piece', note: 'Starts from ₹150', imageKey: 'soft-toy' },
+  { id: 'home-luggage-bag', category: 'home-furnishing', name: 'Luggage Bag', price: 250, priceLabel: '₹250+', unit: 'piece', note: 'Starts from ₹250', imageKey: 'luggage-bag' },
+  { id: 'home-carpet-cleaning', category: 'home-furnishing', name: 'Carpet Cleaning', price: 25, priceLabel: '₹25*', unit: 'sq.ft.', imageKey: 'carpet-cleaning' },
+
+  // Steam Iron
+  { id: 'iron-tshirt', category: 'steam-iron', name: 'T-Shirt (Steam Iron)', price: 10, priceLabel: '₹10', unit: 'piece', imageKey: 'iron-tshirt', image: '/services/wash-steam-iron.jpg' },
+  { id: 'iron-shirt', category: 'steam-iron', name: 'Shirt (Steam Iron)', price: 15, priceLabel: '₹15', unit: 'piece', imageKey: 'iron-shirt', image: '/services/wash-steam-iron.jpg' },
+  { id: 'iron-jeans-pant', category: 'steam-iron', name: 'Jeans / Pant (Steam Iron)', price: 15, priceLabel: '₹15', unit: 'piece', imageKey: 'iron-jeans-pant', image: '/services/jeans-pant.jpg' },
+  { id: 'iron-coat-blazer', category: 'steam-iron', name: 'Coat / Blazer (Steam Iron)', price: 80, priceLabel: '₹80', unit: 'piece', imageKey: 'iron-coat-blazer', image: '/services/coat-blazer.jpg' },
+  { id: 'iron-saree', category: 'steam-iron', name: 'Saree (Steam Iron)', price: 80, priceLabel: '₹80', unit: 'piece', imageKey: 'iron-saree', image: '/services/saree.jpg' },
+  { id: 'iron-salwar-kameez', category: 'steam-iron', name: 'Salwar Kameez (Steam Iron)', price: 40, priceLabel: '₹40', unit: 'set', imageKey: 'iron-salwar-kameez', image: '/services/salwar-kameez.jpg' },
+  { id: 'iron-gown-dress', category: 'steam-iron', name: 'Gown / Dress (Steam Iron)', price: 100, priceLabel: '₹100+', unit: 'piece', note: 'Starts from ₹100', imageKey: 'iron-gown-dress' },
+  { id: 'iron-curtain', category: 'steam-iron', name: 'Curtain (Steam Iron)', price: 40, priceLabel: '₹40+', unit: 'panel', note: 'Starts from ₹40', imageKey: 'iron-curtain' },
+  { id: 'iron-bedsheet', category: 'steam-iron', name: 'Bedsheet (Steam Iron)', price: 20, priceLabel: '₹20 / ₹30', unit: 'piece', note: 'Single / Double', imageKey: 'iron-bedsheet' },
+]

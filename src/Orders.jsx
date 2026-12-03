@@ -22,7 +22,7 @@ function CustomerSlip({ order, paid }) {
       <h3>Laundry Station · {order.receipt}</h3>
       <p>{shopName(order.shop)} · {order.status}</p>
       <p>{order.customer} · {order.phone}</p>
-      <p>Due <time dateTime={order.dueDate}>{order.dueDate}</time>{order.returnLocation && ` · Return at ${order.returnLocation}`}</p>
+      <p>Order date <time dateTime={order.date}>{order.date}</time> · Due <time dateTime={order.dueDate}>{order.dueDate}</time>{order.returnLocation && ` · Return at ${order.returnLocation}`}</p>
       <ul>
         {order.lines.map((line) => (
           <li key={line.id}>
@@ -36,7 +36,64 @@ function CustomerSlip({ order, paid }) {
   )
 }
 
-function OrderDetails({ order, payments, canCancel, onChange }) {
+function downloadSlipPng(order, paid) {
+  const width = 640
+  const lineHeight = 28
+  const rows = [
+    `Receipt: ${order.receipt}`,
+    `Shop: ${shopName(order.shop)} · Status: ${order.status}`,
+    `Customer: ${order.customer} (${order.phone})`,
+    `Order Date: ${order.date} · Due Date: ${order.dueDate}`,
+    order.returnLocation ? `Return Location: ${order.returnLocation}` : null,
+    '----------------------------------------',
+    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} × ${formatMoney(toPaise(line.price))} = ${formatMoney(lineTotal(line))}`),
+    '----------------------------------------',
+    `Order Total: ${formatMoney(order.total)}`,
+    `Paid: ${formatMoney(paid)}`,
+    `Balance Due: ${order.status === 'Cancelled' ? '—' : formatMoney(order.total - paid)}`,
+  ].filter(Boolean)
+
+  const height = 110 + rows.length * lineHeight + 30
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, width, height)
+  ctx.fillStyle = '#1745df'
+  ctx.fillRect(0, 0, width, 68)
+  ctx.fillStyle = '#ffffff'
+  ctx.font = 'bold 24px system-ui, sans-serif'
+  ctx.fillText('LAUNDRY STATION', 28, 42)
+  ctx.font = '14px system-ui, sans-serif'
+  ctx.fillText(sampleMode ? 'Sample Receipt' : 'Customer Slip', width - 135, 40)
+
+  ctx.fillStyle = '#101116'
+  ctx.font = '16px system-ui, sans-serif'
+  rows.forEach((text, idx) => {
+    const y = 105 + idx * lineHeight
+    if (text.startsWith('Order Total:') || text.startsWith('Balance Due:')) {
+      ctx.font = 'bold 17px system-ui, sans-serif'
+    } else {
+      ctx.font = '15px system-ui, sans-serif'
+    }
+    ctx.fillText(text, 28, y, width - 56)
+  })
+
+  canvas.toBlob((blob) => {
+    if (!blob) return
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${order.receipt}.png`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }, 'image/png')
+}
+
+function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
   const { write, busy, error } = useDataWrite()
   const [cancelling, setCancelling] = useState(false)
   const paid = amountPaid(order, payments)
@@ -66,14 +123,29 @@ function OrderDetails({ order, payments, canCancel, onChange }) {
     `Due ${order.dueDate}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
   ].join('\n')
 
+  const readyMessage = [
+    `Hi ${order.customer}, your Laundry Station ${sampleMode ? 'sample ' : ''}order ${order.receipt} is ready for pickup at ${order.returnLocation || shopName(order.shop)}.`,
+    order.total - paid > 0 ? `Balance due: ${formatMoney(order.total - paid)}.` : 'Paid in full.',
+  ].join(' ')
+
   return (
     <article className="card order-details">
       <CustomerSlip order={order} paid={paid} />
       <div className="counter-bar">
         <button type="button" className="secondary-button" onClick={() => window.print()}>{sampleMode ? 'Print sample slip' : 'Print slip'}</button>
+        <button type="button" className="secondary-button" onClick={() => downloadSlipPng(order, paid)}>Download slip (PNG)</button>
         {order.status !== 'Cancelled' && (
           <a className="secondary-button" href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(message)}`}
             target="_blank" rel="noreferrer">Open WhatsApp draft</a>
+        )}
+        {order.status === 'Ready' && (
+          <a className="secondary-button" href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(readyMessage)}`}
+            target="_blank" rel="noreferrer">Ready for pickup WhatsApp draft</a>
+        )}
+        {onRepeatOrder && (
+          <button type="button" className="secondary-button" onClick={() => onRepeatOrder(order)}>
+            New order for {order.customer}
+          </button>
         )}
       </div>
       <p>Source {order.source} · Entered by {order.actor}</p>
@@ -135,14 +207,15 @@ function OrderDetails({ order, payments, canCancel, onChange }) {
   )
 }
 
-export default function Orders({ snapshot, selectedId, setSelectedId, canCancel, onChange }) {
+export default function Orders({ snapshot, selectedId, setSelectedId, canCancel, onChange, onRepeatOrder }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All orders')
   const { orders, payments } = snapshot
   const today = shopDate()
   const phone = normalizePhone(query)
+  const textQuery = query.trim().toLowerCase()
   const matching = orders.filter((order) => matchesFilter(order, payments, filter, today) &&
-    (!query.trim() || order.receipt.includes(query.trim().toUpperCase()) || (phone && order.phone.includes(phone))))
+    (!textQuery || order.receipt.includes(query.trim().toUpperCase()) || (phone && order.phone.includes(phone)) || order.customer.toLowerCase().includes(textQuery)))
   const selected = matching.find((order) => order.id === selectedId)
 
   return (
@@ -158,22 +231,36 @@ export default function Orders({ snapshot, selectedId, setSelectedId, canCancel,
       </div>
       <div className="form-grid detail-form order-form">
         <label>Search both shops
-          <input type="search" value={query} placeholder="Receipt number or phone"
+          <input type="search" value={query} placeholder="Receipt number, phone, or name"
             onChange={(event) => setQuery(event.target.value)} />
         </label>
       </div>
       {matching.length === 0 && <p>No orders match.</p>}
-      <ul className="order-list">
-        {matching.toReversed().map((order) => (
-          <li key={order.id}>
-            <button type="button" className="secondary-button" aria-pressed={order.id === selectedId}
-              onClick={() => setSelectedId(order.id)}>
-              {order.receipt} · {order.customer} · {shopName(order.shop)} · {order.status}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {selected && <OrderDetails key={selected.id} order={selected} payments={payments} canCancel={canCancel} onChange={onChange} />}
+      {matching.length > 0 && (
+        <div className="orders-layout">
+          <ul className="order-list">
+            {matching.toReversed().map((order) => (
+              <li key={order.id}>
+                <button type="button" className="order-card-btn" aria-pressed={order.id === selectedId}
+                  onClick={() => setSelectedId(order.id)}>
+                  <span className="order-card-top">
+                    <span className="order-card-receipt">{order.receipt}</span>
+                    <span className="status-pill" data-status={order.status}>{order.status}</span>
+                  </span>
+                  <span className="order-card-meta">{order.customer} · {shopName(order.shop)} · Due {order.dueDate}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {selected ? (
+            <OrderDetails key={selected.id} order={selected} payments={payments} canCancel={canCancel} onChange={onChange} onRepeatOrder={onRepeatOrder} />
+          ) : (
+            <div className="card">
+              <p style={{ margin: 0, color: 'var(--dash-muted)' }}>Select an order from the list to view its slip, payments, and history.</p>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   )
 }

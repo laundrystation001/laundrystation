@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import '@fontsource-variable/manrope'
 import { dataApi } from './dataClient'
-import { sampleMode } from './backendMode'
+import { liveMode } from './backendMode'
 import Finance from './Finance'
 import Orders from './Orders'
 import { shops } from './shops'
@@ -25,6 +26,7 @@ function Counter({ actor, canCancel, signOut }) {
   const [snapshot, setSnapshot] = useState(null)
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [sampleRequest, setSampleRequest] = useState(null)
+  const [repeatCustomer, setRepeatCustomer] = useState(null)
   const [entryVersion, setEntryVersion] = useState(0)
   const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
@@ -71,6 +73,7 @@ function Counter({ actor, canCancel, signOut }) {
     setDraftDirty(false)
     setEntryVersion((version) => version + 1)
     setSampleRequest(null)
+    setRepeatCustomer(null)
     setSelectedOrder(order.id)
     openTab('orders')
   }
@@ -81,8 +84,22 @@ function Counter({ actor, canCancel, signOut }) {
       setDraftDirty(false)
       setEntryVersion((version) => version + 1)
       selectShop(request.shop)
+      setRepeatCustomer(null)
       setSampleRequest(request)
     }
+    setTab('entry')
+  }
+
+  function startRepeatOrder(order) {
+    if (draftDirty && !window.confirm('Discard the unfinished order and start a new order for this customer?')) return
+    setDraftDirty(false)
+    setSampleRequest(null)
+    setRepeatCustomer({
+      customer: order.customer,
+      phone: order.phone,
+      returnLocation: order.returnLocation ?? '',
+    })
+    setEntryVersion((version) => version + 1)
     setTab('entry')
   }
 
@@ -90,24 +107,37 @@ function Counter({ actor, canCancel, signOut }) {
     if (!draftDirty || window.confirm('Sign out and discard the unfinished order?')) signOut()
   }
 
+  const pendingRequestsCount = snapshot?.requests.filter((req) => !req.orderId).length ?? 0
+  const openOrdersCount = snapshot?.orders.filter((order) => !['Cancelled', 'Collected'].includes(order.status)).length ?? 0
+  const tabBadges = {
+    orders: openOrdersCount,
+    requests: pendingRequestsCount,
+  }
+
   return (
     <>
-      <div className="counter-bar">
-        <p>Staff profile <strong>{actor}</strong></p>
+      <div className="counter-bar" style={{ justifyContent: 'space-between' }}>
+        <div className="dash-meta">
+          {selectedShop && <span className="dash-shop-pill">Shop: {selectedShop.name}</span>}
+          <p className="dash-actor">Staff: <strong>{actor}</strong></p>
+        </div>
         <button className="secondary-button" type="button" onClick={leaveCounter}>Sign out</button>
       </div>
       <nav className="counter-nav" aria-label="Counter navigation">
         {Object.entries(tabs).map(([id, label]) => (
           <button className="secondary-button" type="button" key={id}
-            aria-current={tab === id ? 'page' : undefined} onClick={() => openTab(id)}>{label}</button>
+            aria-current={tab === id ? 'page' : undefined} onClick={() => openTab(id)}>
+            <span>{label}</span>
+            {snapshot && tabBadges[id] > 0 && <span className="nav-badge">{tabBadges[id]}</span>}
+          </button>
         ))}
-        <button className="secondary-button" type="button" onClick={refresh}>Refresh</button>
+        <button className="secondary-button" type="button" onClick={refresh} style={{ marginLeft: 'auto' }}>Refresh</button>
       </nav>
       {error && <p className="order-error" role="alert">{error} Use Refresh to retry.</p>}
-      {!snapshot && !error && <p role="status">{sampleMode ? 'Loading sample records…' : 'Loading records…'}</p>}
+      {!snapshot && !error && <p role="status">Loading records…</p>}
       {snapshot && (
         <div hidden={tab !== 'entry'}>
-          <WalkInOrder key={entryVersion} shop={selectedShop} sampleRequest={sampleRequest}
+          <WalkInOrder key={entryVersion} shop={selectedShop} sampleRequest={sampleRequest} repeatCustomer={repeatCustomer}
             customers={snapshot.customers} orders={snapshot.orders} onSaved={saveOrder}
             onEdit={() => setDraftDirty(true)}>
             <fieldset>
@@ -130,13 +160,13 @@ function Counter({ actor, canCancel, signOut }) {
         </div>
       )}
       {snapshot && tab === 'orders' && (
-        <Orders snapshot={snapshot} selectedId={selectedOrder} setSelectedId={setSelectedOrder} canCancel={canCancel} onChange={refresh} />
+        <Orders snapshot={snapshot} selectedId={selectedOrder} setSelectedId={setSelectedOrder} canCancel={canCancel} onChange={refresh} onRepeatOrder={startRepeatOrder} />
       )}
       {snapshot && tab === 'finance' && <Finance snapshot={snapshot} shopId={shopId} onChange={refresh} />}
       {snapshot && tab === 'requests' && (
         <section className="counter-section">
           <h2>Website requests</h2>
-          {snapshot.requests.length === 0 && <p>{sampleMode ? <>No sample requests. Submit one from the <a href="/#request">home page</a>.</> : 'No website requests.'}</p>}
+          {snapshot.requests.length === 0 && <p>No website requests.</p>}
           <div className="shop-grid">
             {snapshot.requests.map((request) => (
               <article className="card" key={request.id}>
@@ -174,6 +204,19 @@ export default function Dashboard() {
   const [session, setSession] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [online, setOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
+
+  useEffect(() => {
+    function updateOnline() {
+      setOnline(navigator.onLine)
+    }
+    window.addEventListener('online', updateOnline)
+    window.addEventListener('offline', updateOnline)
+    return () => {
+      window.removeEventListener('online', updateOnline)
+      window.removeEventListener('offline', updateOnline)
+    }
+  }, [])
 
   async function loadSession() {
     try {
@@ -184,15 +227,16 @@ export default function Dashboard() {
     }
   }
 
-  useEffect(() => { loadSession() }, [])
+  useEffect(() => {
+    if (liveMode) loadSession()
+  }, [])
 
   async function switchSession(input) {
     setBusy(true)
     try {
       const next = await dataApi(input ? 'login' : 'logout', input ?? {})
       setError('')
-      if (sampleMode && !input) await loadSession()
-      else setSession(next)
+      setSession(next)
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -201,40 +245,49 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="wrap section dashboard">
-      <header className="dashboard-header">
-        <a href="/" className="wordmark">Laundry Station</a>
+    <main className="wrap dashboard">
+      <img className="dash-watermark" src="/laundry-logo.webp" alt="" aria-hidden="true" />
+      <header className="dash-header">
+        <div className="dash-brand">
+          <a href="/" className="wordmark dash-wordmark">
+            <img className="dash-logo" src="/laundry-logo.webp" alt="" width="101" height="144" />
+            <span>Laundry <strong>Station</strong></span>
+          </a>
+          <span className="dash-brand-badge">{liveMode ? 'Live Counter' : 'Setup Required'}</span>
+        </div>
         <h1>Counter dashboard</h1>
-        {sampleMode && <p>Development preview. Use fictional records only. Records clear when the dev server stops.</p>}
       </header>
-      {error && <p className="order-error" role="alert">{error}</p>}
-      {!session && !error && <p role="status">{sampleMode ? 'Checking demo session…' : 'Checking sign-in…'}</p>}
-      {!session && error && <button className="secondary-button" onClick={loadSession}>Retry</button>}
-      {session?.actor ? <Counter actor={session.actor} canCancel={sampleMode || session.canCancel} signOut={() => switchSession()} /> : session && (
-        sampleMode ? (
-          <section className="card order-form">
-            <h2>Choose a demo staff profile</h2>
-            <div className="counter-bar">
-              {session.staff.map((actor) => (
-                <button type="button" className="button" disabled={busy} key={actor} onClick={() => switchSession({ actor })}>{actor}</button>
-              ))}
-            </div>
-          </section>
-        ) : (
-          <form className="card order-form" onSubmit={(event) => {
-            event.preventDefault()
-            const fields = new FormData(event.currentTarget)
-            switchSession({ email: fields.get('email'), password: fields.get('password'), remember: fields.has('remember') })
-          }}>
-            <h2>Staff sign-in</h2>
-            <fieldset className="entry-fields form-grid" disabled={busy}>
-              <label>Email <input name="email" type="email" autoComplete="username" required /></label>
-              <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
-              <label className="shop-option full-width"><input name="remember" type="checkbox" /> Remember this trusted device</label>
-              <button type="submit" className="button">{busy ? 'Signing in…' : 'Sign in'}</button>
-            </fieldset>
-          </form>
-        )
+      {!online && (
+        <p className="order-error" role="alert" style={{ marginTop: '1rem' }}>
+          You are offline. Check your internet connection before saving or refreshing orders.
+        </p>
+      )}
+      {!liveMode ? (
+        <section className="card order-form" role="status" style={{ marginTop: '1.25rem' }}>
+          <h2>Supabase authentication is not configured</h2>
+          <p>Configure <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> in <code>.env.local</code> to sign in.</p>
+        </section>
+      ) : (
+        <>
+          {error && <p className="order-error" role="alert">{error}</p>}
+          {!session && !error && <p role="status">Checking sign-in…</p>}
+          {!session && error && <button className="secondary-button" onClick={loadSession}>Retry</button>}
+          {session?.actor ? <Counter actor={session.actor} canCancel={session.canCancel} signOut={() => switchSession()} /> : session && (
+            <form className="card order-form" style={{ marginTop: '1.25rem' }} onSubmit={(event) => {
+              event.preventDefault()
+              const fields = new FormData(event.currentTarget)
+              switchSession({ email: fields.get('email'), password: fields.get('password'), remember: fields.has('remember') })
+            }}>
+              <h2>Staff sign-in</h2>
+              <fieldset className="entry-fields form-grid" disabled={busy}>
+                <label>Email <input name="email" type="email" autoComplete="username" required /></label>
+                <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
+                <label className="shop-option full-width"><input name="remember" type="checkbox" defaultChecked /> Remember this trusted device</label>
+                <button type="submit" className="button">{busy ? 'Signing in…' : 'Sign in'}</button>
+              </fieldset>
+            </form>
+          )}
+        </>
       )}
     </main>
   )

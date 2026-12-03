@@ -1,15 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDataWrite } from './dataClient'
 import { services } from './services'
 import { shops } from './shops'
 import Turnstile from './Turnstile'
 
-export default function OrderRequest({ siteKey }) {
+export default function OrderRequest({ siteKey, prefillNotes = '' }) {
   const [handoff, setHandoff] = useState('Drop-off')
+  const [notes, setNotes] = useState(prefillNotes)
   const [submitted, setSubmitted] = useState(false)
   const [captchaToken, setCaptchaToken] = useState('')
   const [challenge, setChallenge] = useState(0)
   const { write, busy, error } = useDataWrite()
+
+  useEffect(() => {
+    if (prefillNotes) setNotes(prefillNotes)
+  }, [prefillNotes])
 
   function submit(event) {
     event.preventDefault()
@@ -17,6 +22,7 @@ export default function OrderRequest({ siteKey }) {
     write('createRequest', { ...Object.fromEntries(new FormData(form)), captchaToken }, () => {
       form.reset()
       setHandoff('Drop-off')
+      setNotes('')
       setSubmitted(true)
     }).then(() => {
       if (siteKey) {
@@ -53,7 +59,7 @@ export default function OrderRequest({ siteKey }) {
           </label>
           {handoff === 'Pickup' && <label>Pickup address or area <input name="area" required maxLength={200} /></label>}
           {handoff === 'Pickup' && <label>Preferred pickup time (optional) <input name="time" maxLength={100} /></label>}
-          <label className="full-width">Notes (optional) <textarea name="notes" maxLength={500} rows={2} /></label>
+          <label className="full-width">Notes (optional) <textarea name="notes" maxLength={500} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
           <div className="form-trap" aria-hidden="true"><label>Website <input name="website" tabIndex={-1} autoComplete="off" /></label></div>
         </fieldset>
         {siteKey && <Turnstile key={challenge} siteKey={siteKey} onToken={setCaptchaToken} />}

@@ -17,6 +17,11 @@ export function shopDate(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 }
 
+export function addDaysToShopDate(days, date = new Date()) {
+  const next = new Date(date.getTime() + days * 24 * 60 * 60 * 1000)
+  return shopDate(next)
+}
+
 export const orderStatuses = ['Received', 'Processing', 'Ready', 'Collected']
 export const expenseCategories = ['Supplies', 'Rent', 'Electricity', 'Delivery', 'Repairs', 'Wages', 'Other']
 
