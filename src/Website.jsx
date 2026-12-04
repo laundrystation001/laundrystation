@@ -22,7 +22,7 @@ const steps = [
 function Brand() {
   return (
     <a className="website-brand" href="/" aria-label="Laundry Station home">
-      <img className="brand-mark" src="/laundry-logo.webp" alt="" width="101" height="144" />
+      <img className="brand-mark" src="/laundry-emblem.png" alt="" width="938" height="1219" />
       <span>Laundry <strong>Station</strong></span>
     </a>
   )

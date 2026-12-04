@@ -8,9 +8,9 @@
   "theme_color": "#1745df",
   "icons": [
     {
-      "src": "/laundry-logo.webp",
-      "sizes": "101x144",
-      "type": "image/webp"
+      "src": "/laundry-emblem.png",
+      "sizes": "938x1219",
+      "type": "image/png"
     }
   ]
 }

@@ -246,11 +246,11 @@ export default function Dashboard() {
 
   return (
     <main className="wrap dashboard">
-      <img className="dash-watermark" src="/laundry-logo.webp" alt="" aria-hidden="true" />
+      <img className="dash-watermark" src="/laundry-emblem.png" alt="" aria-hidden="true" />
       <header className="dash-header">
         <div className="dash-brand">
           <a href="/" className="wordmark dash-wordmark">
-            <img className="dash-logo" src="/laundry-logo.webp" alt="" width="101" height="144" />
+            <img className="dash-logo" src="/laundry-emblem.png" alt="" width="938" height="1219" />
             <span>Laundry <strong>Station</strong></span>
           </a>
           <span className="dash-brand-badge">{liveMode ? 'Live Counter' : 'Setup Required'}</span>
