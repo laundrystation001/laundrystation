@@ -1,7 +1,11 @@
 // Add only business details confirmed by the owner.
 export const branchDetails = {
-  'mussoorie-road': {},
-  'canal-road': {},
+  'mussoorie-road': {
+    directions: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('C32H+PWP, Mussoorie Rd, near DIT University, Dehradun, Uttarakhand 248009'),
+  },
+  'canal-road': {
+    directions: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Canal Rd, Kishanpur, Dehradun, Uttarakhand 248009'),
+  },
 }
 
 export const businessWhatsApp = {

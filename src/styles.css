@@ -3,11 +3,11 @@
   --dash-surface: #ffffff;
   --dash-ink: #101116;
   --dash-muted: #4e5666;
-  --dash-blue: #1745df;
-  --dash-blue-dark: #1134b8;
-  --dash-wash: #eef3ff;
-  --dash-line: #dce3f2;
-  --dash-line-strong: #c2cde8;
+  --dash-blue: #0092d7;
+  --dash-blue-dark: #0077b3;
+  --dash-wash: #eef8fd;
+  --dash-line: #d4ecf8;
+  --dash-line-strong: #b0dcf2;
   font-family: 'Manrope Variable', system-ui, sans-serif;
   color: var(--dash-ink);
   background: var(--dash-bg);
@@ -176,7 +176,7 @@ address {
   padding: 0.35rem 0.75rem;
   border-radius: 999px;
   background: var(--dash-wash);
-  border: 1px solid #cdd9fb;
+  border: 1px solid #b3dff5;
   color: var(--dash-blue);
   font-size: 0.82rem;
   font-weight: 700;
@@ -402,7 +402,7 @@ button.button {
 }
 
 .draft-receipt {
-  border-color: #b7c9fb;
+  border-color: #b3dff5;
   background: #fbfcff;
 }
 
@@ -558,8 +558,8 @@ button.button {
 }
 
 .status-pill[data-status="Received"] {
-  background: #e8efff;
-  color: #1745df;
+  background: #e5f5fc;
+  color: #0092d7;
 }
 
 .status-pill[data-status="Processing"] {
@@ -631,7 +631,7 @@ button.button {
 }
 
 .summary-card-highlight {
-  border-color: #b7c9fb;
+  border-color: #b3dff5;
   background: var(--dash-wash);
 }
 

@@ -34,15 +34,25 @@ function Branch({ shop }) {
 
   return (
     <article className="website-branch">
-      <span className="service-icon"><MapPin size={22} aria-hidden="true" /></span>
+      {details.directions ? (
+        <a className="service-icon" href={details.directions} target="_blank" rel="noopener noreferrer" aria-label={`Open ${shop.name} in Google Maps`}>
+          <MapPin size={22} aria-hidden="true" />
+        </a>
+      ) : (
+        <span className="service-icon"><MapPin size={22} aria-hidden="true" /></span>
+      )}
       <div>
         <h3>{shop.name}</h3>
-        <address>{shop.address}</address>
+        <address>
+          {details.directions ? (
+            <a className="branch-map-link" href={details.directions} target="_blank" rel="noopener noreferrer">{shop.address}</a>
+          ) : shop.address}
+        </address>
         {details.hours && <p>{details.hours}</p>}
         {hasLinks && <div className="branch-links">
           {details.phone && <a href={`tel:${details.phone}`}>Call {shop.name}</a>}
           {details.whatsApp && <a href={`https://wa.me/${details.whatsApp}`}>WhatsApp</a>}
-          {details.directions && <a href={details.directions}>Directions</a>}
+          {details.directions && <a href={details.directions} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>}
           {details.reviews && <a href={details.reviews}>Reviews</a>}
         </div>}
       </div>

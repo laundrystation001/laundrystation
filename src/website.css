@@ -2,10 +2,10 @@
   --site-white: #fff;
   --site-ink: #101116;
   --site-text: #4e5666;
-  --site-blue: #1745df;
-  --site-dark-blue: #1134b8;
-  --site-wash: #f3f6ff;
-  --site-line: #e1e7f4;
+  --site-blue: #0092d7;
+  --site-dark-blue: #0077b3;
+  --site-wash: #eef8fd;
+  --site-line: #d4ecf8;
   background: var(--site-white);
   color: var(--site-ink);
   font-family: 'Manrope Variable', system-ui, sans-serif;
@@ -101,7 +101,7 @@
 }
 
 .website-button-outline {
-  border-color: #cfd9f4;
+  border-color: #b3dff5;
   color: var(--site-blue);
 }
 
@@ -193,7 +193,7 @@
   min-height: 25rem;
   aspect-ratio: 1.19;
   border-radius: 1.4rem;
-  background: #1646c7;
+  background: #0092d7;
 }
 
 .website-hero-image img {
@@ -431,6 +431,7 @@
 }
 
 @media (max-width: 24rem) {
+
   .website-service-grid,
   .website-steps {
     grid-template-columns: minmax(0, 1fr);
@@ -539,7 +540,7 @@
   gap: 0.25rem;
   padding: 0.75rem;
   background: linear-gradient(180deg, #f6f8ff 0%, #eef2fc 100%);
-  border-bottom: 1px dashed #cbd5f0;
+  border-bottom: 1px dashed #b3dff5;
   color: #5b6b94;
   text-align: center;
 }
@@ -660,7 +661,7 @@
   padding: 1rem 1.25rem;
   border-radius: 0.95rem;
   background: var(--site-white);
-  border: 1px solid #bfd0f8;
+  border: 1px solid #b3dff5;
   box-shadow: 0 12px 30px rgba(16, 17, 22, 0.12);
   display: flex;
   flex-wrap: wrap;
@@ -827,7 +828,7 @@
 .checkout-form select {
   width: 100%;
   padding: 0.65rem 0.75rem;
-  border: 1px solid #cbd5f0;
+  border: 1px solid #b3dff5;
   border-radius: 0.55rem;
   font: inherit;
   font-weight: 500;
@@ -931,7 +932,7 @@
   max-width: 28rem;
   padding: 0.6rem 0.9rem;
   border-radius: 0.7rem;
-  border: 1px solid #cbd5f0;
+  border: 1px solid #b3dff5;
   background: var(--site-white);
   color: var(--site-text);
 }
@@ -966,7 +967,7 @@
 .catalog-empty {
   padding: 2rem 1.25rem;
   border-radius: 0.95rem;
-  border: 1px dashed #cbd5f0;
+  border: 1px dashed #b3dff5;
   background: var(--site-white);
   text-align: center;
 }
@@ -985,6 +986,7 @@
 }
 
 @media (max-width: 48rem) {
+
   .category-tab,
   .cart-add-btn {
     min-height: 2.75rem;
@@ -994,4 +996,14 @@
     width: 2.5rem;
     height: 2.5rem;
   }
+}
+
+.branch-map-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.branch-map-link:hover {
+  color: var(--site-blue);
+  text-decoration: underline;
 }

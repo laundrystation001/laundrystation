@@ -62,7 +62,7 @@ function downloadSlipPng(order, paid) {
 
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, width, height)
-  ctx.fillStyle = '#1745df'
+  ctx.fillStyle = '#0092d7'
   ctx.fillRect(0, 0, width, 68)
   ctx.fillStyle = '#ffffff'
   ctx.font = 'bold 24px system-ui, sans-serif'

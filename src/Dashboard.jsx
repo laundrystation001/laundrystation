@@ -3,6 +3,7 @@ import '@fontsource-variable/manrope'
 import { dataApi } from './dataClient'
 import { liveMode } from './backendMode'
 import Finance from './Finance'
+import MonthlyBilling from './MonthlyBilling'
 import Orders from './Orders'
 import { shops } from './shops'
 import WalkInOrder from './WalkInOrder'
@@ -17,7 +18,7 @@ function readShopPreference() {
   }
 }
 
-const tabs = { orders: 'Orders', entry: 'New order', requests: 'Website requests', finance: 'Finance' }
+const tabs = { orders: 'Orders', entry: 'New order', monthly: 'Monthly billing', requests: 'Website requests', finance: 'Finance' }
 
 function Counter({ actor, canCancel, signOut }) {
   const [tab, setTab] = useState('entry')
@@ -162,6 +163,7 @@ function Counter({ actor, canCancel, signOut }) {
       {snapshot && tab === 'orders' && (
         <Orders snapshot={snapshot} selectedId={selectedOrder} setSelectedId={setSelectedOrder} canCancel={canCancel} onChange={refresh} onRepeatOrder={startRepeatOrder} />
       )}
+      {snapshot && tab === 'monthly' && <MonthlyBilling snapshot={snapshot} shopId={shopId} onChange={refresh} />}
       {snapshot && tab === 'finance' && <Finance snapshot={snapshot} shopId={shopId} onChange={refresh} />}
       {snapshot && tab === 'requests' && (
         <section className="counter-section">
