@@ -606,16 +606,20 @@ export default function Website() {
           <h2 id="contact-title">Questions?</h2>
           <div>
             <details>
-              <summary>Where can I drop off my garments?</summary>
-              <p>Visit either <a href="#locations">Laundry Station shop</a> in Dehradun.</p>
+              <summary>Where are Laundry Station shops located in Dehradun?</summary>
+              <p>Visit either <a href="#locations">Laundry Station shop</a> in Dehradun: Mussoorie Road (near DIT University, Salan Gaon, Bhagwant Pur) or Canal Road (Kishanpur).</p>
             </details>
             <details>
-              <summary>When will I know the price and due date?</summary>
-              <p>The shop confirms these details based on the service and garments.</p>
+              <summary>What are the laundry by kg and dry cleaning prices?</summary>
+              <p>Wash &amp; Fold is ₹60/kg, Wash &amp; Steam Iron is ₹80/kg, Woolen Wash is ₹100/kg, and Express Wash is ₹150/kg. Monthly packages start at ₹700 for 10 kg. See the full <a href="#services">rate card</a> above; the shop confirms final pricing for variable/quoted items.</p>
             </details>
             <details>
-              <summary>Do you deliver?</summary>
-              <p>{deliveryDetails} <a href={businessWhatsApp.url}>Message us on WhatsApp</a> to confirm service for your address.</p>
+              <summary>Do you offer pickup and delivery in Dehradun?</summary>
+              <p>{deliveryDetails} Select your items above and tap Checkout to send your order and location pin directly on WhatsApp, or <a href={businessWhatsApp.url}>message us on WhatsApp</a>.</p>
+            </details>
+            <details>
+              <summary>Do you offer monthly laundry billing for PGs, hostels, and hotels?</summary>
+              <p>Yes—PGs, hostels, and hotels can drop off or schedule regular pickups every 2–3 days with consolidated monthly statements.</p>
             </details>
             {pickupDetails && <details><summary>How does pickup work?</summary><p>{pickupDetails}</p></details>}
           </div>
