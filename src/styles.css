@@ -1020,34 +1020,34 @@ button:disabled {
 
 @media print {
   @page {
-    size: 58mm auto;
-    margin: 2mm;
+    size: 80mm auto;
+    margin: 3mm;
   }
 
   .customer-slip {
-    width: 54mm;
-    max-width: 54mm;
-    padding: 1mm;
+    width: 72mm;
+    max-width: 72mm;
+    padding: 1.5mm;
     background: #fff;
     border: 0;
     color: #000;
-    font-size: 8.5pt;
-    line-height: 1.3;
+    font-size: 9pt;
+    line-height: 1.35;
   }
 
   .slip-header {
     flex-wrap: wrap;
-    gap: 2mm;
+    gap: 2.5mm;
     padding-bottom: 2mm;
     border-bottom: 1px dashed #000;
   }
 
   .slip-logo {
-    width: 8mm;
+    width: 10mm;
   }
 
   .slip-header h3 {
-    font-size: 10pt;
+    font-size: 11pt;
   }
 
   .slip-no {
@@ -1060,27 +1060,27 @@ button:disabled {
   }
 
   .slip-meta {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5mm;
-    margin: 2mm 0;
-    font-size: 8pt;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5mm 3mm;
+    margin: 2.5mm 0;
+    font-size: 8.5pt;
   }
 
   .slip-table {
-    font-size: 7.5pt;
+    font-size: 8.5pt;
   }
 
   .slip-table th,
   .slip-table td {
-    padding: 1mm 0.5mm;
+    padding: 1.2mm 1mm;
   }
 
   .slip-totals {
-    font-size: 8.5pt;
+    font-size: 9pt;
   }
 
   .slip-balance {
-    font-size: 9.5pt;
+    font-size: 10pt;
     border-top: 1px dashed #000;
   }
 
