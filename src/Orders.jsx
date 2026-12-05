@@ -30,6 +30,7 @@ function CustomerSlip({ order, paid }) {
     <section className="customer-slip" aria-label="Customer slip">
       <header className="slip-header">
         <img className="slip-logo" src="/laundry-emblem.png" alt="" width="40" height="52" />
+        <img className="slip-print-logo" src="/laundry-emblem-print.png" alt="" width="240" height="312" />
         <div>
           <h3>LAUNDRY STATION</h3>
           <p className="slip-sub">{shopName(order.shop)} · {shopPhoneLabel(order.shop)}</p>

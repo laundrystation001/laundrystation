@@ -911,6 +911,10 @@ button:disabled {
   object-fit: contain;
 }
 
+.slip-print-logo {
+  display: none;
+}
+
 .slip-header h3 {
   margin: 0;
   font-size: 1.05rem;
@@ -1076,6 +1080,13 @@ button:disabled {
 
   .slip-logo {
     display: none;
+  }
+
+  .slip-print-logo {
+    display: block;
+    width: 13mm;
+    height: auto;
+    margin: 0 auto 1.5mm;
   }
 
   .slip-header h3 {
