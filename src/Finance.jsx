@@ -183,6 +183,23 @@ export default function Finance({ snapshot, shopId, onChange }) {
     setTimeout(() => download(`customers-${stamp}`, customerColumns, customerStats.all), 600)
   }
 
+  function downloadJsonBackup() {
+    const payload = JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      orders: snapshot.orders,
+      payments: snapshot.payments,
+      expenses: snapshot.expenses,
+      requests: snapshot.requests,
+      customers: snapshot.customers,
+    }, null, 2)
+    const url = URL.createObjectURL(new Blob([payload], { type: 'application/json;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `laundry-${sampleMode ? 'sample-' : ''}backup-${today}.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   return (
     <section className="counter-section">
       <h2>Finance</h2>
@@ -297,6 +314,7 @@ export default function Finance({ snapshot, shopId, onChange }) {
             ['Category', (row) => row.category], ...moneyColumns, ['Note', (row) => row.note],
           ], expenses)}>Export expenses CSV</button>
           <button type="button" className="button" onClick={downloadFullBackup}>Download Full Backup (Sheets/CSV)</button>
+          <button type="button" className="secondary-button" onClick={downloadJsonBackup}>Download JSON Snapshot</button>
         </div>
       </>}
       <ExpenseForm shopId={shopId} today={today} onChange={onChange} />

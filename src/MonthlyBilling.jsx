@@ -268,7 +268,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange }) {
                     </label>
                   </fieldset>
                   <div className="counter-bar" style={{ marginBottom: 0 }}>
-                    <button type="button" className="secondary-button" onClick={() => setAmountInput((totalDue / 100).toFixed(2))}>
+                    <button type="button" className="secondary-button" disabled={busy} onClick={() => setAmountInput((totalDue / 100).toFixed(2))}>
                       Fill full due ({formatMoney(totalDue)})
                     </button>
                     <button type="submit" className="button" disabled={busy}>

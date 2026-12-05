@@ -1,0 +1,16 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Ping every 3 days so Supabase Free does not pause after 7 days of inactivity
+    - cron: '0 6 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Auth health endpoint
+        run: |
+          curl -fsS --max-time 15 "https://rqsasjfzqqsqghcnomgc.supabase.co/auth/v1/health" > /dev/null
+          echo "Supabase project is awake."

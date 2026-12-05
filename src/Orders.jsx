@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
 import { amountPaid, formatMoney, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from './orderValues'
+import { businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
 
 const filters = ['All orders', 'Due today', 'Overdue', 'Ready for pickup', 'Unpaid']
@@ -17,21 +18,57 @@ function matchesFilter(order, payments, filter, today) {
 
 function CustomerSlip({ order, paid }) {
   const balance = order.status === 'Cancelled' ? '—' : formatMoney(order.total - paid)
+  const shopInfo = shops.find((s) => s.id === order.shop)
   return (
     <section className="customer-slip" aria-label="Customer slip">
-      <h3>Laundry Station · {order.receipt}</h3>
-      <p>{shopName(order.shop)} · {order.status}</p>
-      <p>{order.customer} · {order.phone}</p>
-      <p>Order date <time dateTime={order.date}>{order.date}</time> · Due <time dateTime={order.dueDate}>{order.dueDate}</time>{order.returnLocation && ` · Return at ${order.returnLocation}`}</p>
-      <ul>
-        {order.lines.map((line) => (
-          <li key={line.id}>
-            {line.description} · {line.quantity} {line.unit} × {formatMoney(toPaise(line.price))} · {formatMoney(lineTotal(line))}
-          </li>
-        ))}
-      </ul>
-      <p>Order total {formatMoney(order.total)} · Paid {formatMoney(paid)} · Balance {balance}</p>
-      {sampleMode && <p>Sample receipt</p>}
+      <header className="slip-header">
+        <img className="slip-logo" src="/laundry-emblem.png" alt="" width="40" height="52" />
+        <div>
+          <h3>LAUNDRY STATION</h3>
+          <p className="slip-sub">{shopName(order.shop)} · {businessWhatsApp.phone}</p>
+          {shopInfo?.address && <p className="slip-addr">{shopInfo.address}</p>}
+        </div>
+        <div className="slip-no">
+          <span>Slip No.</span>
+          <strong>{order.receipt}</strong>
+        </div>
+      </header>
+
+      <dl className="slip-meta">
+        <div><dt>Customer</dt><dd>{order.customer} ({order.phone})</dd></div>
+        <div><dt>Status</dt><dd>{order.status}</dd></div>
+        <div><dt>Order Date</dt><dd><time dateTime={order.date}>{order.date}</time></dd></div>
+        <div><dt>Due Date</dt><dd><strong><time dateTime={order.dueDate}>{order.dueDate}</time></strong></dd></div>
+        {order.returnLocation && <div className="full-width"><dt>Return Location</dt><dd>{order.returnLocation}</dd></div>}
+      </dl>
+
+      <table className="slip-table">
+        <thead>
+          <tr>
+            <th>Garment / Service</th>
+            <th>Qty</th>
+            <th>Rate</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.lines.map((line) => (
+            <tr key={line.id}>
+              <td>{line.description}</td>
+              <td>{line.quantity} {line.unit}</td>
+              <td>{formatMoney(toPaise(line.price))}</td>
+              <td>{formatMoney(lineTotal(line))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <dl className="slip-totals">
+        <div><dt>Order Total</dt><dd>{formatMoney(order.total)}</dd></div>
+        <div><dt>Paid</dt><dd>{formatMoney(paid)}</dd></div>
+        <div className="slip-balance"><dt>Balance Due</dt><dd>{balance}</dd></div>
+      </dl>
+      {sampleMode && <p className="slip-sample">Sample receipt</p>}
     </section>
   )
 }
