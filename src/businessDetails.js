@@ -1,9 +1,11 @@
 // Add only business details confirmed by the owner.
 export const branchDetails = {
   'mussoorie-road': {
+    hours: 'Open daily 10:00 AM – 8:00 PM (Closed on public holidays)',
     directions: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('C32H+PWP, Mussoorie Rd, near DIT University, Dehradun, Uttarakhand 248009'),
   },
   'canal-road': {
+    hours: 'Open daily 10:00 AM – 8:00 PM (Closed on public holidays)',
     directions: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Canal Rd, Kishanpur, Dehradun, Uttarakhand 248009'),
   },
 }
