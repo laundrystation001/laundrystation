@@ -1021,66 +1021,99 @@ button:disabled {
 @media print {
   @page {
     size: 80mm auto;
-    margin: 3mm;
+    margin: 1mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body:has(.customer-slip) {
+    background: #fff;
+    color: #000;
+  }
+
+  body:has(.customer-slip) :not(.customer-slip, .customer-slip *, :has(.customer-slip)) {
+    display: none;
+  }
+
+  .dashboard:has(.customer-slip),
+  .order-details:has(.customer-slip),
+  .counter-section:has(.customer-slip) {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
   }
 
   .customer-slip {
     width: 72mm;
     max-width: 72mm;
-    padding: 1.5mm;
+    padding: 1mm;
+    margin: 0;
     background: #fff;
     border: 0;
     color: #000;
-    font-size: 9pt;
-    line-height: 1.35;
+    font-size: 8.5pt;
+    line-height: 1.25;
   }
 
   .slip-header {
-    flex-wrap: wrap;
-    gap: 2.5mm;
-    padding-bottom: 2mm;
+    gap: 2mm;
+    padding-bottom: 1.5mm;
     border-bottom: 1px dashed #000;
   }
 
   .slip-logo {
-    width: 10mm;
+    width: 7mm;
   }
 
   .slip-header h3 {
-    font-size: 11pt;
+    font-size: 10pt;
   }
 
-  .slip-no {
-    width: 100%;
-    text-align: left;
-    margin-left: 0;
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
+  .slip-sub,
+  .slip-addr {
+    font-size: 7pt;
+    margin-top: 0.5mm;
+  }
+
+  .slip-no strong {
+    font-size: 9.5pt;
   }
 
   .slip-meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5mm 3mm;
-    margin: 2.5mm 0;
-    font-size: 8.5pt;
+    gap: 1mm 2mm;
+    margin: 1.5mm 0;
+    font-size: 8pt;
   }
 
   .slip-table {
-    font-size: 8.5pt;
+    margin-block: 1.5mm;
+    font-size: 8pt;
   }
 
   .slip-table th,
   .slip-table td {
-    padding: 1.2mm 1mm;
+    padding: 0.8mm 0.5mm;
   }
 
   .slip-totals {
-    font-size: 9pt;
+    margin-top: 1.5mm;
+    gap: 0.5mm;
+    font-size: 8.5pt;
   }
 
   .slip-balance {
-    font-size: 10pt;
+    font-size: 9.5pt;
+    padding-top: 1mm;
     border-top: 1px dashed #000;
   }
 
