@@ -231,7 +231,9 @@ export default function Website() {
       '_(Final price & pickup/drop-off confirmed by shop)_',
     ].join('\n')
 
-    return `https://wa.me/916398229832?text=${encodeURIComponent(message)}`
+    const shopObj = shops.find((s) => s.name === selectedShop)
+    const targetWa = (shopObj && branchDetails[shopObj.id]?.whatsApp) || '916398229832'
+    return `https://wa.me/${targetWa}?text=${encodeURIComponent(message)}`
   }
 
   function submitCheckoutWhatsApp(event) {

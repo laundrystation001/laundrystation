@@ -2,8 +2,15 @@ import { useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
 import { amountPaid, formatMoney, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from './orderValues'
-import { businessWhatsApp } from './businessDetails'
+import { branchDetails, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
+
+function shopPhoneLabel(shopId) {
+  const raw = branchDetails[shopId]?.phone
+  if (!raw) return businessWhatsApp.phone
+  const digits = raw.replace(/^\+91/, '')
+  return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
+}
 
 const filters = ['All orders', 'Due today', 'Overdue', 'Ready for pickup', 'Unpaid']
 const open = (order) => !['Cancelled', 'Collected'].includes(order.status)
@@ -25,7 +32,7 @@ function CustomerSlip({ order, paid }) {
         <img className="slip-logo" src="/laundry-emblem.png" alt="" width="40" height="52" />
         <div>
           <h3>LAUNDRY STATION</h3>
-          <p className="slip-sub">{shopName(order.shop)} · {businessWhatsApp.phone}</p>
+          <p className="slip-sub">{shopName(order.shop)} · {shopPhoneLabel(order.shop)}</p>
           {shopInfo?.address && <p className="slip-addr">{shopInfo.address}</p>}
         </div>
         <div className="slip-no">
@@ -78,7 +85,7 @@ function downloadSlipPng(order, paid) {
   const lineHeight = 28
   const rows = [
     `Receipt: ${order.receipt}`,
-    `Shop: ${shopName(order.shop)} · Status: ${order.status}`,
+    `Shop: ${shopName(order.shop)} (${shopPhoneLabel(order.shop)}) · Status: ${order.status}`,
     `Customer: ${order.customer} (${order.phone})`,
     `Order Date: ${order.date} · Due Date: ${order.dueDate}`,
     order.returnLocation ? `Return Location: ${order.returnLocation}` : null,
@@ -155,7 +162,7 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
 
   const message = [
     `Laundry Station ${sampleMode ? 'sample ' : ''}receipt ${order.receipt}`,
-    shopName(order.shop),
+    `${shopName(order.shop)} (${shopPhoneLabel(order.shop)})`,
     ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} · ${formatMoney(lineTotal(line))}`),
     `Due ${order.dueDate}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
   ].join('\n')
