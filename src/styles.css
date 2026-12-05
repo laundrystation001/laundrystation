@@ -1020,14 +1020,68 @@ button:disabled {
 
 @media print {
   @page {
-    margin: 10mm;
+    size: 58mm auto;
+    margin: 2mm;
   }
 
   .customer-slip {
-    max-width: 148mm;
+    width: 54mm;
+    max-width: 54mm;
+    padding: 1mm;
     background: #fff;
-    border: 1px solid #000;
+    border: 0;
     color: #000;
+    font-size: 8.5pt;
+    line-height: 1.3;
+  }
+
+  .slip-header {
+    flex-wrap: wrap;
+    gap: 2mm;
+    padding-bottom: 2mm;
+    border-bottom: 1px dashed #000;
+  }
+
+  .slip-logo {
+    width: 8mm;
+  }
+
+  .slip-header h3 {
+    font-size: 10pt;
+  }
+
+  .slip-no {
+    width: 100%;
+    text-align: left;
+    margin-left: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .slip-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5mm;
+    margin: 2mm 0;
+    font-size: 8pt;
+  }
+
+  .slip-table {
+    font-size: 7.5pt;
+  }
+
+  .slip-table th,
+  .slip-table td {
+    padding: 1mm 0.5mm;
+  }
+
+  .slip-totals {
+    font-size: 8.5pt;
+  }
+
+  .slip-balance {
+    font-size: 9.5pt;
+    border-top: 1px dashed #000;
   }
 
   .slip-no strong,
