@@ -19,6 +19,8 @@ export const businessWhatsApp = {
   url: 'https://wa.me/916398229832?text=' + encodeURIComponent("Hi Laundry Station, I'd like to ask about laundry services."),
 }
 
+export const businessGstin = '05AAHFF7140B2ZW'
+
 export const deliveryDetails = 'Delivery is available for orders of ₹400 or more at distances under 10 km.'
 
 export const rates = []

@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
 import { amountPaid, formatMoney, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from './orderValues'
-import { branchDetails, businessWhatsApp } from './businessDetails'
+import { branchDetails, businessGstin, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
+import { printReceiptOverBluetooth } from './bluetoothPrint'
 
 function shopPhoneLabel(shopId) {
   const raw = branchDetails[shopId]?.phone
@@ -26,14 +27,16 @@ function matchesFilter(order, payments, filter, today) {
 function CustomerSlip({ order, paid }) {
   const balance = order.status === 'Cancelled' ? '—' : formatMoney(order.total - paid)
   const shopInfo = shops.find((s) => s.id === order.shop)
+  const compactClass = order.lines.length > 6 ? ' slip-compact' : ''
   return (
-    <section className="customer-slip" aria-label="Customer slip">
+    <section className={`customer-slip${compactClass}`} aria-label="Customer slip">
       <header className="slip-header">
         <img className="slip-logo" src="/laundry-emblem.png" alt="" width="40" height="52" />
         <img className="slip-print-logo" src="/laundry-emblem-print.png" alt="" width="240" height="312" />
         <div>
           <h3>LAUNDRY STATION</h3>
           <p className="slip-sub">{shopName(order.shop)} · {shopPhoneLabel(order.shop)}</p>
+          <p className="slip-sub">GSTIN: {businessGstin}</p>
           {shopInfo?.address && <p className="slip-addr">{shopInfo.address}</p>}
         </div>
         <div className="slip-no">
@@ -62,10 +65,10 @@ function CustomerSlip({ order, paid }) {
         <tbody>
           {order.lines.map((line) => (
             <tr key={line.id}>
-              <td>{line.description}</td>
-              <td>{line.quantity} {line.unit}</td>
+              <td><strong>{line.description}</strong></td>
+              <td><strong>{line.quantity} {line.unit}</strong></td>
               <td>{formatMoney(toPaise(line.price))}</td>
-              <td>{formatMoney(lineTotal(line))}</td>
+              <td><strong>{formatMoney(lineTotal(line))}</strong></td>
             </tr>
           ))}
         </tbody>
@@ -86,7 +89,7 @@ function downloadSlipPng(order, paid) {
   const lineHeight = 28
   const rows = [
     `Receipt: ${order.receipt}`,
-    `Shop: ${shopName(order.shop)} (${shopPhoneLabel(order.shop)}) · Status: ${order.status}`,
+    `Shop: ${shopName(order.shop)} (${shopPhoneLabel(order.shop)}) · GSTIN: ${businessGstin} · Status: ${order.status}`,
     `Customer: ${order.customer} (${order.phone})`,
     `Order Date: ${order.date} · Due Date: ${order.dueDate}`,
     order.returnLocation ? `Return Location: ${order.returnLocation}` : null,
@@ -141,6 +144,8 @@ function downloadSlipPng(order, paid) {
 function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
   const { write, busy, error } = useDataWrite()
   const [cancelling, setCancelling] = useState(false)
+  const [btBusy, setBtBusy] = useState(false)
+  const [btMessage, setBtMessage] = useState('')
   const paid = amountPaid(order, payments)
   const next = orderStatuses[orderStatuses.indexOf(order.status) + 1]
   const canAdvance = open(order) && next
@@ -173,11 +178,32 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
     order.total - paid > 0 ? `Balance due: ${formatMoney(order.total - paid)}.` : 'Paid in full.',
   ].join(' ')
 
+  async function handleBluetoothPrint(forceSelect = false) {
+    setBtBusy(true)
+    setBtMessage('')
+    try {
+      await printReceiptOverBluetooth(order, paid, shopPhoneLabel(order.shop), { forceSelect })
+      setBtMessage(`Sent ${order.receipt} to Bluetooth printer.`)
+    } catch (err) {
+      if (err?.name !== 'NotFoundError') {
+        setBtMessage(err?.message || 'Bluetooth print failed.')
+      }
+    } finally {
+      setBtBusy(false)
+    }
+  }
+
   return (
     <article className="card order-details">
       <CustomerSlip order={order} paid={paid} />
       <div className="counter-bar">
         <button type="button" className="secondary-button" onClick={() => window.print()}>{sampleMode ? 'Print sample slip' : 'Print slip'}</button>
+        <button type="button" className="secondary-button" disabled={btBusy} onClick={() => handleBluetoothPrint(false)}>
+          {btBusy ? 'Printing BT…' : 'Bluetooth print (COM15)'}
+        </button>
+        <button type="button" className="secondary-button" disabled={btBusy} onClick={() => handleBluetoothPrint(true)}>
+          Select BT port
+        </button>
         <button type="button" className="secondary-button" onClick={() => downloadSlipPng(order, paid)}>Download slip (PNG)</button>
         {order.status !== 'Cancelled' && (
           <a className="secondary-button" href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(message)}`}
@@ -193,6 +219,7 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
           </button>
         )}
       </div>
+      {btMessage && <p role="status">{btMessage}</p>}
       <p>Source {order.source} · Entered by {order.actor}</p>
       {order.lines.some((line) => line.notes) && <>
         <h4>Line notes</h4>

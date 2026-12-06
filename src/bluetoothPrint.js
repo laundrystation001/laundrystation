@@ -1,0 +1,242 @@
+import { businessGstin } from './businessDetails.js'
+import { formatMoney, lineTotal } from './orderValues.js'
+import { shopName } from './shops.js'
+
+const FONT_A_WIDTH = 48
+const FONT_B_WIDTH = 64
+const CHUNK_SIZE = 256
+const CHUNK_DELAY_MS = 20
+
+const ESC = 0x1b
+const GS = 0x1d
+
+const CMD = {
+  init: [ESC, 0x40],
+  fontA: [ESC, 0x4d, 0x00],
+  fontB: [ESC, 0x4d, 0x01],
+  lineSpacingDefault: [ESC, 0x32],
+  lineSpacingTight: [ESC, 0x33, 22],
+  alignLeft: [ESC, 0x61, 0x00],
+  alignCenter: [ESC, 0x61, 0x01],
+  boldOn: [ESC, 0x45, 0x01, ESC, 0x47, 0x01],
+  boldOff: [ESC, 0x45, 0x00, ESC, 0x47, 0x00],
+  doubleOn: [GS, 0x21, 0x11],
+  normalSize: [GS, 0x21, 0x00],
+  partialCut: [GS, 0x56, 0x42, 0x00],
+}
+
+function asciiMoney(paise) {
+  return formatMoney(paise).replace('₹', 'Rs.')
+}
+
+function twoCol(left, right, width) {
+  const l = String(left ?? '')
+  const r = String(right ?? '')
+  if (l.length + r.length + 1 <= width) {
+    return l + ' '.repeat(width - l.length - r.length) + r
+  }
+  const maxLeft = Math.max(1, width - r.length - 1)
+  return l.slice(0, maxLeft) + ' ' + r
+}
+
+function wrapText(text, width) {
+  const words = String(text ?? '').trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return ['']
+  const lines = []
+  let current = ''
+  for (const word of words) {
+    if (!current) {
+      current = word
+    } else if (current.length + 1 + word.length <= width) {
+      current += ' ' + word
+    } else {
+      lines.push(current)
+      current = word
+    }
+  }
+  if (current) lines.push(current)
+  return lines
+}
+
+function encodeAscii(text) {
+  const bytes = []
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    bytes.push(code <= 0x7f ? code : 0x3f)
+  }
+  return bytes
+}
+
+/**
+ * Loads an image URL in the browser and converts it to 1-bit ESC/POS raster bytes (GS v 0).
+ */
+export async function loadLogoRasterBytes(src = '/laundry-emblem-print.png', targetWidth = 112) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image()
+      el.crossOrigin = 'anonymous'
+      el.onload = () => resolve(el)
+      el.onerror = reject
+      el.src = src
+    })
+    const widthBytes = Math.ceil(targetWidth / 8)
+    const width = widthBytes * 8
+    const height = Math.max(1, Math.round((img.height / img.width) * width))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, width, height)
+    ctx.drawImage(img, 0, 0, width, height)
+    const { data } = ctx.getImageData(0, 0, width, height)
+
+    const header = [
+      GS, 0x76, 0x30, 0x00,
+      widthBytes & 0xff, (widthBytes >> 8) & 0xff,
+      height & 0xff, (height >> 8) & 0xff,
+    ]
+    const bitmap = new Uint8Array(widthBytes * height)
+    for (let y = 0; y < height; y++) {
+      for (let xb = 0; xb < widthBytes; xb++) {
+        let byte = 0
+        for (let bit = 0; bit < 8; bit++) {
+          const x = xb * 8 + bit
+          const idx = (y * width + x) * 4
+          const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
+          if (data[idx + 3] > 128 && lum < 165) {
+            byte |= 1 << (7 - bit)
+          }
+        }
+        bitmap[y * widthBytes + xb] = byte
+      }
+    }
+    return new Uint8Array([...header, ...bitmap])
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Builds compact 80mm ESC/POS byte payload for a Laundry Station order.
+ * Switches to compact Font B automatically when an order has more than 6 items.
+ */
+export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = null } = {}) {
+  const compact = order.lines.length > 6
+  const width = compact ? FONT_B_WIDTH : FONT_A_WIDTH
+  const divider = '='.repeat(width)
+  const subDivider = '-'.repeat(width)
+  const orderDate = order.date || order.orderDate || ''
+  const balance = order.status === 'Cancelled' ? 'CANCELLED' : asciiMoney(order.total - paid)
+  const branch = shopName(order.shop)
+  const out = []
+
+  const pushBytes = (arr) => {
+    for (let i = 0; i < arr.length; i++) out.push(arr[i])
+  }
+  const pushLine = (text = '') => pushBytes(encodeAscii(text + '\n'))
+
+  pushBytes(CMD.init)
+  pushBytes(compact ? CMD.lineSpacingTight : CMD.lineSpacingDefault)
+  pushBytes(CMD.alignCenter)
+
+  if (logoBytes && logoBytes.length > 0) {
+    pushBytes(logoBytes)
+    pushLine('')
+  }
+
+  pushBytes(CMD.boldOn)
+  pushBytes(CMD.doubleOn)
+  pushLine('LAUNDRY STATION')
+  pushBytes(CMD.normalSize)
+  pushLine(phoneLabel ? `${branch} | ${phoneLabel}` : branch)
+  pushLine(`GSTIN: ${businessGstin}`)
+  pushBytes(CMD.boldOff)
+
+  pushBytes(compact ? CMD.fontB : CMD.fontA)
+  pushBytes(CMD.alignLeft)
+  pushLine(divider)
+
+  pushBytes(CMD.boldOn)
+  pushLine(twoCol(`Slip: ${order.receipt}`, `Status: ${order.status}`, width))
+  pushBytes(CMD.boldOff)
+  pushLine(twoCol(`Date: ${orderDate}`, `Due: ${order.dueDate}`, width))
+  pushLine(`Cust: ${order.customer} (${order.phone})`)
+  pushLine(subDivider)
+
+  pushBytes(CMD.boldOn)
+  pushLine(twoCol('Item / Qty', 'Amount', width))
+  pushLine(subDivider)
+
+  for (const line of order.lines) {
+    const qty = `${line.quantity} ${line.unit}`
+    const amt = asciiMoney(lineTotal(line))
+    const label = `${line.description} (${qty})`
+    if (label.length + amt.length + 1 <= width) {
+      pushLine(twoCol(label, amt, width))
+    } else {
+      const wrapped = wrapText(line.description, width)
+      wrapped.forEach((part) => pushLine(part))
+      pushLine(twoCol(`  x ${qty}`, amt, width))
+    }
+  }
+  pushBytes(CMD.boldOff)
+
+  pushLine(subDivider)
+  pushBytes(CMD.boldOn)
+  pushLine(twoCol('TOTAL', asciiMoney(order.total), width))
+  pushBytes(CMD.boldOff)
+  pushLine(twoCol('PAID', asciiMoney(paid), width))
+  pushBytes(CMD.boldOn)
+  pushLine(twoCol('BALANCE DUE', balance, width))
+  pushBytes(CMD.boldOff)
+  pushLine(divider)
+
+  pushBytes(CMD.alignCenter)
+  pushBytes(CMD.boldOn)
+  pushLine('Thank you! Visit again.')
+  pushBytes(CMD.boldOff)
+  pushLine('')
+  pushLine('')
+  pushBytes(CMD.partialCut)
+
+  return new Uint8Array(out)
+}
+
+/**
+ * Sends an order slip directly to a Bluetooth serial printer (e.g. COM15) via Web Serial API.
+ */
+export async function printReceiptOverBluetooth(order, paid, phoneLabel = '', { forceSelect = false } = {}) {
+  if (typeof navigator === 'undefined' || !('serial' in navigator)) {
+    throw new Error('Web Serial is not supported in this browser. Open the dashboard in Chrome or Edge.')
+  }
+
+  let port = null
+  if (!forceSelect) {
+    const granted = await navigator.serial.getPorts()
+    if (granted.length > 0) port = granted[0]
+  }
+  if (!port) {
+    port = await navigator.serial.requestPort()
+  }
+
+  const logoBytes = await loadLogoRasterBytes('/laundry-emblem-print.png')
+  const payload = buildEscPosReceipt(order, paid, phoneLabel, { logoBytes })
+  if (!port.writable) {
+    await port.open({ baudRate: 115200 })
+  }
+
+  const writer = port.writable.getWriter()
+  try {
+    for (let offset = 0; offset < payload.length; offset += CHUNK_SIZE) {
+      await writer.write(payload.slice(offset, offset + CHUNK_SIZE))
+      if (offset + CHUNK_SIZE < payload.length) {
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS))
+      }
+    }
+  } finally {
+    writer.releaseLock()
+    await port.close()
+  }
+}

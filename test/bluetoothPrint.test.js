@@ -1,0 +1,65 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { buildEscPosReceipt } from '../src/bluetoothPrint.js'
+
+test('buildEscPosReceipt formats compact 80mm ESC/POS payload with GSTIN and date', () => {
+  const order = {
+    receipt: 'M-001',
+    status: 'Received',
+    shop: 'mussoorie-road',
+    date: '2026-12-06',
+    dueDate: '2026-12-09',
+    customer: 'ayush',
+    phone: '9798291191',
+    total: 6000,
+    lines: [{ id: '1', description: 'Wash & Fold', quantity: 1, unit: 'kg', unitPrice: 6000 }],
+  }
+
+  const bytes = buildEscPosReceipt(order, 0, '+91 63966 62622')
+  assert.ok(bytes instanceof Uint8Array)
+  assert.equal(bytes[0], 0x1b)
+  assert.equal(bytes[1], 0x40)
+
+  const text = Buffer.from(bytes).toString('latin1')
+  assert.match(text, /LAUNDRY STATION/)
+  assert.match(text, /GSTIN: 05AAHFF7140B2ZW/)
+  assert.match(text, /Slip: M-001/)
+  assert.match(text, /Date: 2026-12-06/)
+  assert.doesNotMatch(text, /undefined/)
+  assert.match(text, /ayush \(9798291191\)/)
+  assert.match(text, /Wash & Fold \(1 kg\)/)
+  assert.match(text, /Rs\.60\.00/)
+  assert.doesNotMatch(text, /₹/)
+})
+
+test('buildEscPosReceipt switches to compact Font B when order has more than 6 items', () => {
+  const lines = Array.from({ length: 8 }, (_, idx) => ({
+    id: String(idx + 1),
+    description: `Garment ${idx + 1}`,
+    quantity: 1,
+    unit: 'item',
+    unitPrice: 5000,
+  }))
+  const order = {
+    receipt: 'C-004',
+    status: 'Received',
+    shop: 'canal-road',
+    date: '2026-12-06',
+    dueDate: '2026-12-09',
+    customer: 'test',
+    phone: '9999999999',
+    total: 40000,
+    lines,
+  }
+
+  const bytes = buildEscPosReceipt(order, 0)
+  // Includes ESC M 1 (0x1b 0x4d 0x01) for Font B compact mode
+  let hasFontB = false
+  for (let i = 0; i < bytes.length - 2; i++) {
+    if (bytes[i] === 0x1b && bytes[i + 1] === 0x4d && bytes[i + 2] === 0x01) {
+      hasFontB = true
+      break
+    }
+  }
+  assert.equal(hasFontB, true)
+})

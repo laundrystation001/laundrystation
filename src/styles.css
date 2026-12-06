@@ -1068,6 +1068,31 @@ button:disabled {
     font-size: 9.5pt;
     font-weight: 700;
     line-height: 1.2;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .customer-slip.slip-compact {
+    padding: 1mm 1.5mm 2mm;
+    font-size: 8pt;
+    line-height: 1.1;
+  }
+
+  .customer-slip.slip-compact .slip-print-logo {
+    width: 10mm;
+    margin-bottom: 1mm;
+  }
+
+  .customer-slip.slip-compact .slip-table,
+  .customer-slip.slip-compact .slip-meta,
+  .customer-slip.slip-compact .slip-totals {
+    font-size: 7.5pt;
+    margin-block: 0.8mm;
+  }
+
+  .customer-slip.slip-compact .slip-table th,
+  .customer-slip.slip-compact .slip-table td {
+    padding: 0.4mm 0.3mm;
   }
 
   .slip-header {
@@ -1144,6 +1169,10 @@ button:disabled {
     margin-block: 1.5mm;
     font-size: 8.5pt;
     font-weight: 700;
+  }
+
+  .slip-table td {
+    font-weight: 800;
   }
 
   .slip-table th,
