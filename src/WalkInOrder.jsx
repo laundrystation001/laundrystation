@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { addDaysToShopDate, formatMoney, lineTotal, normalizePhone, shopDate, toPaise } from './orderValues'
+import { addDaysToShopDate, formatMoney, lineTotal, normalizePhone, paymentMethods, shopDate, toPaise } from './orderValues'
 import { serviceCategories, serviceItems } from './services'
 import { shopName, shops } from './shops'
 
@@ -394,7 +394,12 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
                   placeholder="0.00" onChange={(event) => setAdvanceInput(event.target.value)} />
               </label>
               {advance > 0 && <>
-                <label>Advance method <input name="method" required maxLength={60} /></label>
+                <label>Advance method
+                  <select name="method" required defaultValue="">
+                    <option value="" disabled>Choose payment method</option>
+                    {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+                  </select>
+                </label>
                 <label>Advance received at
                   <select key={shop?.id} name="paymentShop" required defaultValue={shop?.id ?? ''}>
                     <option value="" disabled>Choose a shop</option>

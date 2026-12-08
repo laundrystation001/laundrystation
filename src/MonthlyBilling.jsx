@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { sampleMode } from './backendMode'
 import { dataApi } from './dataClient'
-import { amountPaid, formatMoney, shopDate, toPaise } from './orderValues'
+import { amountPaid, formatMoney, paymentMethods, shopDate, toPaise } from './orderValues'
 import { shopName, shops } from './shops'
 
 function downloadStatementPng({ customerName, phone, periodLabel, orders, payments, totalBilled, totalPaid, totalDue }) {
@@ -258,7 +258,9 @@ export default function MonthlyBilling({ snapshot, shopId, onChange }) {
                     </label>
                     <label>
                       Payment method
-                      <input value={method} onChange={(e) => setMethod(e.target.value)} maxLength={60} required />
+                      <select value={method} onChange={(e) => setMethod(e.target.value)} required>
+                        {paymentMethods.map((option) => <option key={option}>{option}</option>)}
+                      </select>
                     </label>
                     <label>
                       Received at shop

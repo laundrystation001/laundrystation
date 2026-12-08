@@ -26,7 +26,8 @@ export function addDaysToShopDate(days, date = new Date()) {
   return shopDate(next)
 }
 
-export const orderStatuses = ['Received', 'Processing', 'Ready', 'Collected']
+export const nextOrderStatus = { Received: 'Ready', Processing: 'Ready', Ready: 'Collected' }
+export const paymentMethods = ['UPI', 'CASH']
 export const expenseCategories = ['Supplies', 'Rent', 'Electricity', 'Delivery', 'Repairs', 'Wages', 'Other']
 
 export function amountPaid(order, payments) {

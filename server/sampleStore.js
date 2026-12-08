@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { shops } from '../src/shops.js'
 import { services } from '../src/services.js'
-import { amountPaid, expenseCategories, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from '../src/orderValues.js'
+import { amountPaid, expenseCategories, lineTotal, nextOrderStatus, normalizePhone, shopDate, toPaise } from '../src/orderValues.js'
 
 const demoCustomers = [{ phone: '0000000001', name: 'Demo Customer' }]
 
@@ -121,7 +121,7 @@ export function createSampleStore() {
   function changeStatus(input, actor, at) {
     const order = orders.find((record) => record.id === input.orderId)
     requireValue(order && order.status === input.expectedStatus, 'The order has changed. Refresh and try again.')
-    const next = orderStatuses[orderStatuses.indexOf(order.status) + 1]
+    const next = nextOrderStatus[order.status]
     requireValue(next && (input.status === next || input.status === 'Cancelled'), 'This status change is unavailable.')
     const note = input.status === 'Cancelled' ? field(input.note, 500, 'a cancellation reason') : ''
     order.status = input.status

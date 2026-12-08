@@ -45,7 +45,7 @@ test('database access, order lifecycle, request confirmation and sample recovery
       create function auth.uid() returns uuid language sql stable as
         'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
     `)
-    for (const file of ['202612030001_counter.sql', '202612030002_intake.sql', '202612060001_shop_receipts.sql']) {
+    for (const file of ['202612030001_counter.sql', '202612030002_intake.sql', '202612060001_shop_receipts.sql', '202612080001_skip_processing.sql']) {
       await db.exec(await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8'))
     }
     await db.query('insert into auth.users values ($1), ($2), ($3)', [owner, counter, nonStaff])
@@ -76,15 +76,17 @@ test('database access, order lifecycle, request confirmation and sample recovery
     assert.equal(session.payments.length, 3)
     assert.equal(session.payments[0].shop, 'canal-road')
 
-    await assert.rejects(write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Ready' }), /unavailable/)
+    await assert.rejects(write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Processing' }), /unavailable/)
     await assert.rejects(write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Cancelled' }), { code: '42501' })
     await identity(db, 'authenticated', owner)
     const payment = await write(db, 'recordPayment', { orderId: order.id, amount: '50', method: 'Sample UPI', shop: 'mussoorie-road' })
     assert.equal((await snapshot(db)).payments.find((row) => row.id === payment.id).actorId, owner)
     await assert.rejects(write(db, 'recordPayment', { orderId: order.id, amount: '50.01', method: 'Sample UPI', shop: 'mussoorie-road' }), /outstanding/)
-    await write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Processing' })
+    await write(db, 'recordPayment', { orderId: order.id, amount: '50', method: 'CASH', shop: 'canal-road' })
+    await assert.rejects(write(db, 'recordPayment', { orderId: order.id, amount: '0.01', method: 'CASH', shop: 'canal-road' }), /outstanding/)
+    await write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Ready' })
     await assert.rejects(write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Cancelled' }), /changed/)
-    await write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Processing', status: 'Cancelled', note: 'Sample reason' })
+    await write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Ready', status: 'Cancelled', note: 'Sample reason' })
     await write(db, 'recordExpense', { amount: '10', method: 'Sample cash', shop: 'canal-road', category: 'Supplies', date: shopDate() })
 
     const submit = (id, phone = '6000000001') => db.query('select public.laundry_submit_request($1, $2, $3)', [

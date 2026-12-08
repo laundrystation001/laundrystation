@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { amountPaid, formatMoney, formatSlipDate, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from './orderValues'
+import { amountPaid, formatMoney, formatSlipDate, lineTotal, nextOrderStatus, normalizePhone, paymentMethods, shopDate, toPaise } from './orderValues'
 import { branchDetails, businessGstin, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
 import { printReceiptOverBluetooth } from './bluetoothPrint'
@@ -145,11 +145,16 @@ function downloadSlipPng(order, paid) {
 function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
   const { write, busy, error } = useDataWrite()
   const [cancelling, setCancelling] = useState(false)
+  const [payingBalance, setPayingBalance] = useState(false)
   const [btBusy, setBtBusy] = useState(false)
   const [btMessage, setBtMessage] = useState('')
   const paid = amountPaid(order, payments)
-  const next = orderStatuses[orderStatuses.indexOf(order.status) + 1]
+  const next = nextOrderStatus[order.status]
   const canAdvance = open(order) && next
+  const balance = order.total - paid
+  const canPay = order.status !== 'Cancelled' && balance > 0
+  const canRemind = order.status === 'Ready' ||
+    (order.dueDate <= shopDate() && (open(order) || canPay))
 
   function status(status, note) {
     write('changeStatus', { orderId: order.id, expectedStatus: order.status, status, note }, () => {
@@ -163,6 +168,7 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
     const form = event.currentTarget
     write('recordPayment', { ...Object.fromEntries(new FormData(form)), orderId: order.id }, () => {
       form.reset()
+      setPayingBalance(false)
       onChange()
     })
   }
@@ -174,9 +180,12 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
     `Due ${formatSlipDate(order.dueDate)}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
   ].join('\n')
 
-  const readyMessage = [
-    `Hi ${order.customer}, your Laundry Station ${sampleMode ? 'sample ' : ''}order ${order.receipt} is ready for pickup at ${order.returnLocation || shopName(order.shop)}.`,
-    order.total - paid > 0 ? `Balance due: ${formatMoney(order.total - paid)}.` : 'Paid in full.',
+  const reminderMessage = [
+    `Hi ${order.customer}, this is a reminder from Laundry Station about ${sampleMode ? 'sample ' : ''}order ${order.receipt}.`,
+    order.status === 'Ready'
+      ? `Your clothes are ready for pickup at ${order.returnLocation || shopName(order.shop)}.`
+      : order.status === 'Collected' ? '' : `Your scheduled return date is ${formatSlipDate(order.dueDate)}. Please contact us to confirm pickup or delivery.`,
+    balance > 0 ? `Balance due: ${formatMoney(balance)}.` : 'Paid in full.',
   ].join(' ')
 
   async function handleBluetoothPrint(forceSelect = false) {
@@ -210,9 +219,9 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
           <a className="secondary-button" href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(message)}`}
             target="_blank" rel="noreferrer">Open WhatsApp draft</a>
         )}
-        {order.status === 'Ready' && (
-          <a className="secondary-button" href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(readyMessage)}`}
-            target="_blank" rel="noreferrer">Ready for pickup WhatsApp draft</a>
+        {canRemind && (
+          <a className="secondary-button" href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(reminderMessage)}`}
+            target="_blank" rel="noreferrer">WhatsApp reminder</a>
         )}
         {onRepeatOrder && (
           <button type="button" className="secondary-button" onClick={() => onRepeatOrder(order)}>
@@ -245,24 +254,36 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
           <button type="submit" className="secondary-button" disabled={busy}>Confirm cancellation</button>
         </form>
       )}
-      <h4>Payments</h4>
+      <div className="payments-heading">
+        <h4>Payments</h4>
+        {canPay && <button type="button" className="secondary-button" disabled={busy} aria-pressed={payingBalance}
+          onClick={() => setPayingBalance(!payingBalance)}>{payingBalance ? 'Enter partial payment' : 'Payment done'}</button>}
+        {order.status !== 'Cancelled' && balance === 0 && <span className="status-pill" data-status="Paid">Paid</span>}
+      </div>
       <ul>
         {payments.filter((payment) => payment.orderId === order.id).map((payment) => (
           <li key={payment.id}>{payment.date} · {formatMoney(payment.amount)} · {payment.method} · {shopName(payment.shop)} · {payment.actor}</li>
         ))}
       </ul>
-      {order.status !== 'Cancelled' && paid < order.total && (
+      {canPay && (
         <form className="form-grid detail-form" onSubmit={recordPayment}>
           <label>Payment amount (₹)
-            <input name="amount" type="number" min="0.01" max={(order.total - paid) / 100} step="0.01" required />
+            {payingBalance
+              ? <input key="balance" name="amount" type="number" value={(balance / 100).toFixed(2)} readOnly />
+              : <input key="partial" name="amount" type="number" min="0.01" max={balance / 100} step="0.01" required />}
           </label>
-          <label>Payment method <input name="method" required maxLength={60} /></label>
+          <label>Payment method
+            <select name="method" required defaultValue="">
+              <option value="" disabled>Choose payment method</option>
+              {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+            </select>
+          </label>
           <label>Payment received at
             <select name="shop" defaultValue={order.shop}>
               {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
             </select>
           </label>
-          <button type="submit" className="secondary-button" disabled={busy}>Record payment</button>
+          <button type="submit" className="secondary-button" disabled={busy}>{payingBalance ? 'Confirm full payment' : 'Record payment'}</button>
         </form>
       )}
       {busy && <p role="status">Saving change…</p>}
@@ -318,7 +339,12 @@ export default function Orders({ snapshot, selectedId, setSelectedId, canCancel,
                   onClick={() => setSelectedId(order.id)}>
                   <span className="order-card-top">
                     <span className="order-card-receipt">{order.receipt}</span>
-                    <span className="status-pill" data-status={order.status}>{order.status}</span>
+                    <span className="order-card-statuses">
+                      <span className="status-pill" data-status={order.status}>{order.status}</span>
+                      {order.status !== 'Cancelled' && amountPaid(order, payments) === order.total && (
+                        <span className="status-pill" data-status="Paid">Paid</span>
+                      )}
+                    </span>
                   </span>
                   <span className="order-card-meta">{order.customer} · {shopName(order.shop)} · Due {order.dueDate}</span>
                 </button>
