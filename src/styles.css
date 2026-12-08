@@ -915,9 +915,14 @@ button:disabled {
   display: none;
 }
 
+.slip-header h3,
+.slip-no strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
 .slip-header h3 {
   margin: 0;
-  font-size: 1.05rem;
   letter-spacing: 0.02em;
 }
 
@@ -941,7 +946,6 @@ button:disabled {
 }
 
 .slip-no strong {
-  font-size: 1.05rem;
   color: var(--dash-blue);
 }
 
@@ -1114,9 +1118,13 @@ button:disabled {
     margin: 0 auto 1.5mm;
   }
 
-  .slip-header h3 {
+  .slip-header h3,
+  .slip-no strong {
     font-size: 12pt;
     font-weight: 900;
+  }
+
+  .slip-header h3 {
     letter-spacing: 0.03em;
   }
 
@@ -1145,11 +1153,6 @@ button:disabled {
   .slip-no span {
     font-size: 9pt;
     font-weight: 700;
-  }
-
-  .slip-no strong {
-    font-size: 11pt;
-    font-weight: 900;
   }
 
   .slip-meta {

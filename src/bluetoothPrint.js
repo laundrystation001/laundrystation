@@ -1,5 +1,5 @@
 import { businessGstin } from './businessDetails.js'
-import { formatMoney, lineTotal } from './orderValues.js'
+import { formatMoney, formatSlipDate, lineTotal } from './orderValues.js'
 import { shopName } from './shops.js'
 
 const FONT_A_WIDTH = 48
@@ -152,6 +152,9 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
   pushBytes(CMD.normalSize)
   pushLine(phoneLabel ? `${branch} | ${phoneLabel}` : branch)
   pushLine(`GSTIN: ${businessGstin}`)
+  pushBytes(CMD.doubleOn)
+  pushLine(`Slip: ${order.receipt}`)
+  pushBytes(CMD.normalSize)
   pushBytes(CMD.boldOff)
 
   pushBytes(compact ? CMD.fontB : CMD.fontA)
@@ -159,9 +162,9 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
   pushLine(divider)
 
   pushBytes(CMD.boldOn)
-  pushLine(twoCol(`Slip: ${order.receipt}`, `Status: ${order.status}`, width))
+  pushLine(`Status: ${order.status}`)
   pushBytes(CMD.boldOff)
-  pushLine(twoCol(`Date: ${orderDate}`, `Due: ${order.dueDate}`, width))
+  pushLine(twoCol(`Date: ${formatSlipDate(orderDate)}`, `Due: ${formatSlipDate(order.dueDate)}`, width))
   pushLine(`Cust: ${order.customer} (${order.phone})`)
   pushLine(subDivider)
 

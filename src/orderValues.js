@@ -17,6 +17,10 @@ export function shopDate(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 }
 
+export function formatSlipDate(date = '') {
+  return date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')
+}
+
 export function addDaysToShopDate(days, date = new Date()) {
   const next = new Date(date.getTime() + days * 24 * 60 * 60 * 1000)
   return shopDate(next)

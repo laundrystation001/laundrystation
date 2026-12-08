@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { amountPaid, formatMoney, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from './orderValues'
+import { amountPaid, formatMoney, formatSlipDate, lineTotal, normalizePhone, orderStatuses, shopDate, toPaise } from './orderValues'
 import { branchDetails, businessGstin, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
 import { printReceiptOverBluetooth } from './bluetoothPrint'
@@ -48,8 +48,8 @@ function CustomerSlip({ order, paid }) {
       <dl className="slip-meta">
         <div><dt>Customer</dt><dd>{order.customer} ({order.phone})</dd></div>
         <div><dt>Status</dt><dd>{order.status}</dd></div>
-        <div><dt>Order Date</dt><dd><time dateTime={order.date}>{order.date}</time></dd></div>
-        <div><dt>Due Date</dt><dd><strong><time dateTime={order.dueDate}>{order.dueDate}</time></strong></dd></div>
+        <div><dt>Order Date</dt><dd><time dateTime={order.date}>{formatSlipDate(order.date)}</time></dd></div>
+        <div><dt>Due Date</dt><dd><strong><time dateTime={order.dueDate}>{formatSlipDate(order.dueDate)}</time></strong></dd></div>
         {order.returnLocation && <div className="full-width"><dt>Return Location</dt><dd>{order.returnLocation}</dd></div>}
       </dl>
 
@@ -87,11 +87,11 @@ function CustomerSlip({ order, paid }) {
 function downloadSlipPng(order, paid) {
   const width = 640
   const lineHeight = 28
+  const headingFont = 'bold 24px system-ui, sans-serif'
   const rows = [
-    `Receipt: ${order.receipt}`,
     `Shop: ${shopName(order.shop)} (${shopPhoneLabel(order.shop)}) · GSTIN: ${businessGstin} · Status: ${order.status}`,
     `Customer: ${order.customer} (${order.phone})`,
-    `Order Date: ${order.date} · Due Date: ${order.dueDate}`,
+    `Order Date: ${formatSlipDate(order.date)} · Due Date: ${formatSlipDate(order.dueDate)}`,
     order.returnLocation ? `Return Location: ${order.returnLocation}` : null,
     '----------------------------------------',
     ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} × ${formatMoney(toPaise(line.price))} = ${formatMoney(lineTotal(line))}`),
@@ -101,7 +101,7 @@ function downloadSlipPng(order, paid) {
     `Balance Due: ${order.status === 'Cancelled' ? '—' : formatMoney(order.total - paid)}`,
   ].filter(Boolean)
 
-  const height = 110 + rows.length * lineHeight + 30
+  const height = 110 + (rows.length + 1) * lineHeight + 30
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -113,15 +113,16 @@ function downloadSlipPng(order, paid) {
   ctx.fillStyle = '#0092d7'
   ctx.fillRect(0, 0, width, 68)
   ctx.fillStyle = '#ffffff'
-  ctx.font = 'bold 24px system-ui, sans-serif'
+  ctx.font = headingFont
   ctx.fillText('LAUNDRY STATION', 28, 42)
   ctx.font = '14px system-ui, sans-serif'
   ctx.fillText(sampleMode ? 'Sample Receipt' : 'Customer Slip', width - 135, 40)
 
   ctx.fillStyle = '#101116'
-  ctx.font = '16px system-ui, sans-serif'
+  ctx.font = headingFont
+  ctx.fillText(`Receipt: ${order.receipt}`, 28, 105, width - 56)
   rows.forEach((text, idx) => {
-    const y = 105 + idx * lineHeight
+    const y = 105 + (idx + 1) * lineHeight
     if (text.startsWith('Order Total:') || text.startsWith('Balance Due:')) {
       ctx.font = 'bold 17px system-ui, sans-serif'
     } else {
@@ -170,7 +171,7 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
     `Laundry Station ${sampleMode ? 'sample ' : ''}receipt ${order.receipt}`,
     `${shopName(order.shop)} (${shopPhoneLabel(order.shop)})`,
     ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} · ${formatMoney(lineTotal(line))}`),
-    `Due ${order.dueDate}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
+    `Due ${formatSlipDate(order.dueDate)}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
   ].join('\n')
 
   const readyMessage = [

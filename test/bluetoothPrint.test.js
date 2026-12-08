@@ -21,10 +21,10 @@ test('buildEscPosReceipt formats compact 80mm ESC/POS payload with GSTIN and dat
   assert.equal(bytes[1], 0x40)
 
   const text = Buffer.from(bytes).toString('latin1')
-  assert.match(text, /LAUNDRY STATION/)
+  assert.match(text, /\x1d\x21\x11LAUNDRY STATION\n\x1d\x21\x00/)
   assert.match(text, /GSTIN: 05AAHFF7140B2ZW/)
-  assert.match(text, /Slip: M-001/)
-  assert.match(text, /Date: 2026-12-06/)
+  assert.match(text, /\x1d\x21\x11Slip: M-001\n\x1d\x21\x00/)
+  assert.match(text, /Date: 06\/12\/2026 +Due: 09\/12\/2026/)
   assert.doesNotMatch(text, /undefined/)
   assert.match(text, /ayush \(9798291191\)/)
   assert.match(text, /Wash & Fold \(1 kg\)/)
