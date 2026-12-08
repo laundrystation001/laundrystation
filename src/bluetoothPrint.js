@@ -149,12 +149,10 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
   pushBytes(CMD.boldOn)
   pushBytes(CMD.doubleOn)
   pushLine('LAUNDRY STATION')
+  pushLine(`Slip: ${order.receipt}`)
   pushBytes(CMD.normalSize)
   pushLine(phoneLabel ? `${branch} | ${phoneLabel}` : branch)
   pushLine(`GSTIN: ${businessGstin}`)
-  pushBytes(CMD.doubleOn)
-  pushLine(`Slip: ${order.receipt}`)
-  pushBytes(CMD.normalSize)
   pushBytes(CMD.boldOff)
 
   pushBytes(compact ? CMD.fontB : CMD.fontA)
