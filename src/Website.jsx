@@ -290,6 +290,7 @@ export default function Website() {
           <div className="website-hero-copy">
             <p className="website-locality"><MapPin size={17} aria-hidden="true" /> Dehradun, Uttarakhand</p>
             <h1 id="hero-title">Fresh laundry.<br /><em>Expert care.</em></h1>
+            <p className="website-tagline">We wash with love and care</p>
             <p className="website-intro">Laundry, dry cleaning and garment care at our Mussoorie Road and Canal Road shops.</p>
             <div className="website-actions">
               <a className="website-button website-button-primary" href={businessWhatsApp.url}>
@@ -581,6 +582,16 @@ export default function Website() {
               </div>
             )}
           </div>
+        </section>
+
+        <section id="why-choose-us" className="website-wrap website-section" aria-labelledby="care-title">
+          <h2 id="care-title">Why choose us?</h2>
+          <ul className="website-care-list">
+            <li>Professional laundry equipment</li>
+            <li>Hygienic cleaning at affordable prices</li>
+            <li>Trained and experienced staff</li>
+            <li>Specialist stain removal</li>
+          </ul>
         </section>
 
         <section id="how-it-works" className="website-wrap website-section" aria-labelledby="process-title">

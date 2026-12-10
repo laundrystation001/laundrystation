@@ -25,6 +25,9 @@ function download(name, columns, records) {
 const orderColumns = [
   ['Receipt', (row) => row.receipt], ['Date', (row) => row.date], ['Receiving shop', (row) => shopName(row.shop)],
   ['Source', (row) => row.source], ['Status', (row) => row.status], ['Due date', (row) => row.dueDate],
+  ['Subtotal INR', (row) => (row.subtotal ?? row.total) / 100],
+  ['Discount INR', (row) => (row.discount ?? 0) / 100],
+  ['Round-off INR', (row) => (row.roundOff ?? 0) / 100],
   ['Total INR', (row) => row.total / 100], ['Staff', (row) => row.actor],
 ]
 const moneyColumns = [

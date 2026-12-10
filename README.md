@@ -48,6 +48,17 @@ After the owner approves provisioning:
 
 The sample recovery test restores a disposable PostgreSQL instance and checks that staff records, receipts, payments, expenses and request links survived. For the free Supabase project, arrange regular encrypted off-site logical dumps. Follow the official restore guide using a separate approved test environment before using real records. Export CSVs for reporting. Use database dumps for recovery. [Supabase backups](https://supabase.com/docs/guides/platform/backups) · [Backup and restore guide](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
 
+Before deploying the order adjustments dashboard to an existing project, apply `supabase/migrations/202612100001_order_adjustments.sql`. In Supabase Auth, copy the confirmed owner's user UUID and substitute it below. The owner must sign out and back in to load the permission.
+
+```sql
+update public.laundry_staff
+set can_manage_orders = true
+where id = '<owner-auth-user-uuid>'::uuid and active
+returning id, name;
+```
+
+Confirm the statement returns one row for the owner. In local sample mode, **Demo Owner** has this permission.
+
 ### Business details to confirm
 
 - Staff names and who can cancel orders. Enter staff emails and passwords directly in Supabase.

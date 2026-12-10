@@ -228,6 +228,21 @@ legend {
   accent-color: var(--dash-blue);
 }
 
+.order-edit-form .pos-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.form-grid .round-off-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.round-off-option input[type="checkbox"] {
+  width: auto;
+  min-height: auto;
+}
+
 .pos-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(19rem, 1fr);

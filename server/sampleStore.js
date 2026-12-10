@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { shops } from '../src/shops.js'
 import { services } from '../src/services.js'
-import { amountPaid, expenseCategories, lineTotal, nextOrderStatus, normalizePhone, shopDate, toPaise } from '../src/orderValues.js'
+import { amountPaid, expenseCategories, isEditableOrder, lineTotal, nextOrderStatus, normalizePhone, orderPricing, shopDate, toPaise } from '../src/orderValues.js'
 
 const demoCustomers = [{ phone: '0000000001', name: 'Demo Customer' }]
 
@@ -60,6 +60,21 @@ function orderLines(values) {
   })
 }
 
+function pricedOrder(input, actor) {
+  const { discountBps = 0, roundToRupee = false } = input
+  requireValue(typeof roundToRupee === 'boolean', 'Check the round-off option.')
+  requireValue(actor === 'Demo Owner' || (discountBps === 0 && !roundToRupee), 'Only the owner can adjust order pricing.')
+  const lines = orderLines(input.lines)
+  const pricing = orderPricing(lines, discountBps, roundToRupee)
+  requireValue(Number.isSafeInteger(pricing.total), 'Check the discount and order total.')
+  return {
+    customer: field(input.customer, 100, 'a customer name'), phone: phoneNumber(input.phone),
+    dueDate: dateField(input.dueDate, 'a due date'),
+    returnLocation: field(input.returnLocation ?? '', 200, 'return location', false),
+    lines, ...pricing,
+  }
+}
+
 export function createSampleStore() {
   const orders = []
   const payments = []
@@ -80,25 +95,35 @@ export function createSampleStore() {
     const source = request ? 'Website' : input.source
     requireValue(['Walk-in', 'Website', 'WhatsApp'].includes(source) && (source !== 'Website' || request), 'Choose a valid order source.')
     const shop = shopId(input.shop)
-    const phone = phoneNumber(input.phone)
-    const customer = field(input.customer, 100, 'a customer name')
-    const dueDate = dateField(input.dueDate, 'a due date')
-    requireValue(dueDate >= shopDate(new Date(at)), 'Choose today or a later due date.')
-    const lines = orderLines(input.lines)
-    const total = lines.reduce((sum, line) => sum + lineTotal(line), 0)
+    const details = pricedOrder(input, actor)
+    requireValue(details.dueDate >= shopDate(new Date(at)), 'Choose today or a later due date.')
     const advance = money(input.advance || '0', true)
-    requireValue(Number.isSafeInteger(total) && advance <= total, 'The advance cannot exceed the order total.')
+    requireValue(advance <= details.total, 'The advance cannot exceed the order total.')
     const method = advance ? field(input.method, 60, 'an advance method') : ''
     const paymentShop = advance ? shopId(input.paymentShop) : null
-    const returnLocation = field(input.returnLocation ?? '', 200, 'return location', false)
     const order = {
       id: randomUUID(), receipt: `DEMO-${String(nextReceipt++).padStart(5, '0')}`,
-      source, shop, customer, phone, dueDate, lines, total, actor, at, date: shopDate(new Date(at)),
-      returnLocation, status: 'Received', history: [{ action: 'Received', actor, at }],
+      source, shop, ...details, actor, at, date: shopDate(new Date(at)), version: 0,
+      status: 'Received', history: [{ action: 'Received', actor, at }],
     }
     orders.push(order)
     if (advance) addPayment(order, { amount: advance, method, shop: paymentShop, actor, at })
     if (request) request.orderId = order.id
+    return order
+  }
+
+  function editOrder(input, actor, at) {
+    requireValue(actor === 'Demo Owner', 'Only the owner can edit orders.')
+    const order = orders.find((record) => record.id === input.orderId)
+    requireValue(order && order.status === input.expectedStatus && order.version === input.expectedVersion,
+      'The order has changed. Refresh and try again.')
+    requireValue(isEditableOrder(order), 'This order can no longer be edited.')
+    const details = pricedOrder(input, actor)
+    requireValue(details.dueDate >= order.date, 'The due date cannot be before the order date.')
+    requireValue(details.total >= amountPaid(order, payments), 'The total cannot be below the amount already paid.')
+    const before = Object.fromEntries(Object.keys(details).map((key) => [key, order[key]]))
+    order.history.push({ action: 'Edited', actor, at, before, after: details })
+    Object.assign(order, details, { version: order.version + 1 })
     return order
   }
 
@@ -150,7 +175,7 @@ export function createSampleStore() {
     return record
   }
 
-  const actions = { createOrder, changeStatus, recordPayment, recordExpense }
+  const actions = { createOrder, editOrder, changeStatus, recordPayment, recordExpense }
 
   return {
     snapshot() {

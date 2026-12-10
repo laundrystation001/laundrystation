@@ -12,10 +12,10 @@ export function normalizeWrite(action, payload) {
   if (action === 'recordPayment' || action === 'recordExpense') {
     return { ...payload, amount: decimal(payload.amount), method: payload.method.trim() }
   }
-  if (action === 'createOrder') {
+  if (action === 'createOrder' || action === 'editOrder') {
     return {
       ...payload,
-      advance: decimal(payload.advance || '0'),
+      ...(action === 'createOrder' ? { advance: decimal(payload.advance || '0') } : {}),
       lines: payload.lines.map(({ id, quantity, price, ...line }) => ({
         ...line, quantity: decimal(quantity), price: decimal(price),
       })),

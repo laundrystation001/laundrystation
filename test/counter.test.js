@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
-import { shopDate } from '../src/orderValues.js'
+import { orderPricing, shopDate } from '../src/orderValues.js'
 
 const owner = '00000000-0000-0000-0000-000000000001'
 const counter = '00000000-0000-0000-0000-000000000002'
@@ -69,16 +69,48 @@ test('database access, order lifecycle, request confirmation and sample recovery
     assert.equal(secondMussoorie.receipt, 'M-002')
     assert.deepEqual(await write(db, 'createOrder', sampleOrder, operation), order)
     await assert.rejects(write(db, 'createOrder', { ...sampleOrder, advance: '10' }, operation), /already been used/)
+
+    await db.exec('reset role')
+    await db.exec(await readFile(new URL('../supabase/migrations/202612100001_order_adjustments.sql', import.meta.url), 'utf8'))
+    await db.query('update public.laundry_staff set can_manage_orders = true where id = $1', [owner])
+    await identity(db, 'authenticated', counter)
+
     const session = (await snapshot(db))
     assert.equal(session.orders.length, 3)
     assert.equal(session.orders[0].total, 12248)
+    assert.equal(session.orders[0].subtotal, 12248)
     assert.equal(session.orders[0].actorId, counter)
     assert.equal(session.payments.length, 3)
     assert.equal(session.payments[0].shop, 'canal-road')
 
     await assert.rejects(write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Processing' }), /unavailable/)
     await assert.rejects(write(db, 'changeStatus', { orderId: order.id, expectedStatus: 'Received', status: 'Cancelled' }), { code: '42501' })
+    const correction = { ...sampleOrder, orderId: canalOrder.id, expectedStatus: 'Received', expectedVersion: 0,
+      customer: 'Corrected Sample Customer', discountBps: 1000, roundToRupee: true }
+    await assert.rejects(write(db, 'editOrder', correction), { code: '42501' })
+    await assert.rejects(write(db, 'createOrder', { ...sampleOrder, discountBps: 1000 }), { code: '42501' })
     await identity(db, 'authenticated', owner)
+    const editId = randomUUID()
+    await write(db, 'editOrder', correction, editId)
+    await write(db, 'editOrder', correction, editId)
+    await assert.rejects(write(db, 'editOrder', correction), /order has changed/)
+    const editedState = await snapshot(db)
+    const edited = editedState.orders.find((row) => row.id === canalOrder.id)
+    const pricing = orderPricing(sampleOrder.lines, 1000, true)
+    assert.equal(pricing.total, 11000)
+    for (const [name, value] of Object.entries(pricing)) assert.equal(edited[name], value, name)
+    assert.equal(edited.customer, correction.customer)
+    assert.equal(edited.shop, 'canal-road')
+    assert.equal(edited.receipt, canalOrder.receipt)
+    assert.equal(edited.history.at(-1).before.total, 12248)
+    assert.equal(edited.history.at(-1).after.total, 11000)
+    assert.equal(edited.history.at(-1).actorId, owner)
+    assert.deepEqual(editedState.payments, session.payments)
+    await assert.rejects(write(db, 'editOrder', { ...correction, expectedVersion: 1, discountBps: 10000 }), /already paid/)
+    await write(db, 'changeStatus', { orderId: canalOrder.id, expectedStatus: 'Received', status: 'Ready' })
+    await assert.rejects(write(db, 'editOrder', { ...correction, expectedVersion: 1 }), /order has changed/)
+    await write(db, 'changeStatus', { orderId: canalOrder.id, expectedStatus: 'Ready', status: 'Collected' })
+    await assert.rejects(write(db, 'editOrder', { ...correction, expectedStatus: 'Collected', expectedVersion: 1 }), /no longer be edited/)
     const payment = await write(db, 'recordPayment', { orderId: order.id, amount: '50', method: 'Sample UPI', shop: 'mussoorie-road' })
     assert.equal((await snapshot(db)).payments.find((row) => row.id === payment.id).actorId, owner)
     await assert.rejects(write(db, 'recordPayment', { orderId: order.id, amount: '50.01', method: 'Sample UPI', shop: 'mussoorie-road' }), /outstanding/)
@@ -101,10 +133,12 @@ test('database access, order lifecycle, request confirmation and sample recovery
     await identity(db, 'authenticated', owner)
     const { requests } = await snapshot(db)
     assert.equal(requests.length, 6)
-    const confirmed = await write(db, 'createOrder', { ...sampleOrder, source: 'Website', requestId: requests[0].id })
+    const confirmed = await write(db, 'createOrder', { ...sampleOrder, source: 'Website', requestId: requests[0].id,
+      discountBps: 1000, roundToRupee: true })
     assert.notEqual(confirmed.receipt, order.receipt)
     await assert.rejects(write(db, 'createOrder', { ...sampleOrder, source: 'Website', requestId: requests[0].id }), /no longer awaiting/)
     const before = await snapshot(db)
+    assert.equal(before.orders.find((row) => row.id === confirmed.id).total, 11000)
     assert.equal(before.orders[0].status, 'Cancelled')
     assert.equal(before.orders[0].history.at(-1).note, 'Sample reason')
     assert.equal(before.requests[0].orderId, confirmed.id)

@@ -4,7 +4,7 @@ import { createSampleStore, requireValue } from './sampleStore.js'
 const staff = ['Demo Owner', 'Demo Counter Staff']
 const sessionLifetime = 8 * 60 * 60 * 1000
 const requestWindow = 15 * 60 * 1000
-const writes = new Set(['/createOrder', '/changeStatus', '/recordPayment', '/recordExpense'])
+const writes = new Set(['/createOrder', '/editOrder', '/changeStatus', '/recordPayment', '/recordExpense'])
 
 async function readBody(request) {
   requireValue(request.headers['content-type'] === 'application/json', 'Expected JSON.')
@@ -54,7 +54,7 @@ export function createDemoApi() {
 
     try {
       if (request.method === 'GET' && route === '/session') {
-        return respond(response, 200, { actor, staff })
+        return respond(response, 200, { actor, staff, canManageOrders: actor === staff[0] })
       }
       if (request.method === 'GET' && route === '/snapshot') {
         return actor
@@ -73,7 +73,7 @@ export function createDemoApi() {
         const id = randomBytes(32).toString('hex')
         sessions.set(id, { actor: input.actor, expires: now + sessionLifetime })
         response.setHeader('Set-Cookie', sessionCookie(id, sessionLifetime / 1000))
-        return respond(response, 200, { actor: input.actor })
+        return respond(response, 200, { actor: input.actor, canManageOrders: input.actor === staff[0] })
       }
       if (route === '/logout') {
         sessions.delete(token)

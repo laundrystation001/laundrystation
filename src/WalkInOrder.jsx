@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { addDaysToShopDate, formatMoney, lineTotal, normalizePhone, paymentMethods, shopDate, toPaise } from './orderValues'
+import { addDaysToShopDate, formatMoney, lineTotal, normalizePhone, orderPricing, paymentMethods, pricingRows, shopDate, toPaise } from './orderValues'
 import { serviceCategories, serviceItems } from './services'
 import { shopName, shops } from './shops'
 
@@ -25,22 +25,24 @@ function summarizeLines(lines) {
   return parts.join(' · ') || '—'
 }
 
-function OrderAmounts({ total, advance, summary }) {
+function OrderAmounts({ pricing, advance, summary, editing }) {
+  const { total } = pricing
   return (
     <dl className="order-amounts">
       {summary && <div><dt>Quantity / weight</dt><dd>{summary}</dd></div>}
+      {pricingRows(pricing).map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>{formatMoney(amount)}</dd></div>)}
       <div><dt>Order total</dt><dd>{formatMoney(total)}</dd></div>
-      <div><dt>Advance</dt><dd>{formatMoney(advance)}</dd></div>
+      <div><dt>{editing ? 'Paid' : 'Advance'}</dt><dd>{formatMoney(advance)}</dd></div>
       <div><dt>Balance due</dt><dd>{advance <= total ? formatMoney(total - advance) : '—'}</dd></div>
     </dl>
   )
 }
 
-function DraftReceipt({ draft }) {
+function DraftReceipt({ draft, editing }) {
   return (
     <section className="card draft-receipt" aria-labelledby="draft-title">
       <h2 id="draft-title">Draft receipt</h2>
-      <p role="status">Preview only. This order has not been saved.</p>
+      <p role="status">{editing ? 'Preview only. Changes have not been saved.' : 'Preview only. This order has not been saved.'}</p>
       <dl className="receipt-details">
         <div><dt>Receiving shop</dt><dd>{draft.shop}</dd></div>
         {draft.returnLocation && <div><dt>Return location</dt><dd>{draft.returnLocation}</dd></div>}
@@ -61,15 +63,15 @@ function DraftReceipt({ draft }) {
           </li>
         ))}
       </ul>
-      <OrderAmounts total={draft.total} advance={draft.advance} summary={summarizeLines(draft.lines)} />
+      <OrderAmounts pricing={draft.pricing} advance={draft.advance} summary={summarizeLines(draft.lines)} editing={editing} />
     </section>
   )
 }
 
-export default function WalkInOrder({ children, shop, sampleRequest, repeatCustomer, customers, orders, onSaved, onEdit }) {
+export default function WalkInOrder({ children, shop, sampleRequest, repeatCustomer, customers = [], orders = [], onSaved, onEdit, canManageOrders, editOrder, paid = 0 }) {
   const { write, busy, error: saveError } = useDataWrite()
-  const [phoneInput, setPhoneInput] = useState(sampleRequest?.phone ?? repeatCustomer?.phone ?? '')
-  const [customerInput, setCustomerInput] = useState(sampleRequest?.customer ?? repeatCustomer?.customer ?? '')
+  const [phoneInput, setPhoneInput] = useState(editOrder?.phone ?? sampleRequest?.phone ?? repeatCustomer?.phone ?? '')
+  const [customerInput, setCustomerInput] = useState(editOrder?.customer ?? sampleRequest?.customer ?? repeatCustomer?.customer ?? '')
   const [customerQuery, setCustomerQuery] = useState('')
   const phone = normalizePhone(phoneInput)
   const existingCustomer = customers.find((customer) => customer.phone === phone)
@@ -84,18 +86,21 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
   const recent = Date.now() - 7 * 24 * 60 * 60 * 1000
   const similar = orders.find((order) => order.phone === phone &&
     !['Cancelled', 'Collected'].includes(order.status) && Date.parse(order.at) >= recent)
-  const [lines, setLines] = useState([{ ...newLine(1), description: sampleRequest?.service ?? '' }])
+  const [lines, setLines] = useState(editOrder?.lines ?? [{ ...newLine(1), description: sampleRequest?.service ?? '' }])
   const [nextLineId, setNextLineId] = useState(2)
   const [quickCategory, setQuickCategory] = useState('all')
   const [quickItemId, setQuickItemId] = useState(serviceItems[0]?.id ?? '')
   const today = shopDate()
-  const [turnaround, setTurnaround] = useState('normal')
-  const [dueDate, setDueDate] = useState(() => addDaysToShopDate(3))
+  const [turnaround, setTurnaround] = useState(editOrder ? 'custom' : 'normal')
+  const [dueDate, setDueDate] = useState(() => editOrder?.dueDate ?? addDaysToShopDate(3))
   const [advanceInput, setAdvanceInput] = useState('')
+  const [discountInput, setDiscountInput] = useState(() => editOrder?.discountBps ? String(editOrder.discountBps / 100) : '')
+  const [roundToRupee, setRoundToRupee] = useState(editOrder?.roundToRupee ?? false)
   const [error, setError] = useState('')
   const [draft, setDraft] = useState(null)
-  const total = lines.reduce((sum, line) => sum + lineTotal(line), 0)
-  const advance = toPaise(advanceInput)
+  const pricing = orderPricing(lines, toPaise(discountInput), roundToRupee)
+  const { total } = pricing
+  const advance = editOrder ? paid : toPaise(advanceInput)
   const filteredCatalog = quickCategory === 'all'
     ? serviceItems
     : serviceItems.filter((item) => item.category === quickCategory)
@@ -146,7 +151,7 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
   }
 
   function clearPreview(event) {
-    if (event?.target.name !== 'shop') onEdit()
+    if (event?.target.name !== 'shop') onEdit?.()
     setDraft(null)
     setError('')
   }
@@ -172,7 +177,7 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const customer = fields.get('customer').trim()
-    const method = advance > 0 ? fields.get('method').trim() : ''
+    const method = advance > 0 && !editOrder ? fields.get('method').trim() : ''
     const draftLines = lines.map((line) => ({
       ...line,
       description: line.description.trim(),
@@ -186,12 +191,12 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
     if (!Number.isSafeInteger(total) || !Number.isSafeInteger(advance)) {
       return setError('Enter smaller quantities or amounts.')
     }
-    if (advance > total) return setError('The advance cannot exceed the order total.')
-    if (advance > 0 && !method) return setError('Enter a payment method for the advance.')
+    if (advance > total) return setError(editOrder ? 'The total cannot be below the amount already paid.' : 'The advance cannot exceed the order total.')
+    if (!editOrder && advance > 0 && !method) return setError('Enter a payment method for the advance.')
 
     setError('')
     setDraft({
-      source: sampleRequest ? 'Website' : fields.get('source'),
+      source: editOrder?.source ?? (sampleRequest ? 'Website' : fields.get('source')),
       requestId: sampleRequest?.id,
       shop: shop.name,
       shopId: shop.id,
@@ -202,16 +207,32 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
       phone,
       dueDate: fields.get('dueDate'),
       lines: draftLines,
-      total,
+      pricing,
       advance,
       method,
     })
   }
 
+  function saveDraft() {
+    const details = {
+      customer: draft.customer, phone: draft.phone, dueDate: draft.dueDate,
+      returnLocation: draft.returnLocation, lines: draft.lines,
+      discountBps: draft.pricing.discountBps, roundToRupee: draft.pricing.roundToRupee,
+    }
+    if (editOrder) {
+      write('editOrder', { ...details, orderId: editOrder.id, expectedStatus: editOrder.status, expectedVersion: editOrder.version ?? 0 }, onSaved)
+    } else {
+      write('createOrder', {
+        ...details, source: draft.source, requestId: draft.requestId, shop: draft.shopId,
+        advance: draft.advanceInput, method: draft.method, paymentShop: draft.paymentShop,
+      }, onSaved)
+    }
+  }
+
   return (
-    <form className="order-form" onSubmit={previewOrder} onChange={clearPreview}>
+    <form className={editOrder ? 'order-form order-edit-form' : 'order-form'} onSubmit={previewOrder} onChange={clearPreview}>
       <fieldset className="entry-fields" disabled={busy}>
-        <h2>{sampleRequest ? 'Confirm website request' : 'New counter order'}</h2>
+        <h2>{editOrder ? `Edit ${editOrder.receipt}` : sampleRequest ? 'Confirm website request' : 'New counter order'}</h2>
         <div className="pos-grid">
           <div className="pos-main">
             {children}
@@ -262,11 +283,11 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
                 <input name="customer" required maxLength={100}
                   value={customerInput} onChange={(event) => setCustomerInput(event.target.value)} />
               </label>
-              {!sampleRequest && <label>Order source
+              {!sampleRequest && !editOrder && <label>Order source
                 <select name="source"><option>Walk-in</option><option>WhatsApp</option></select>
               </label>}
               <label>Return location (optional)
-                <input name="returnLocation" maxLength={200} defaultValue={repeatCustomer?.returnLocation ?? ''} />
+                <input name="returnLocation" maxLength={200} defaultValue={editOrder?.returnLocation ?? repeatCustomer?.returnLocation ?? ''} />
               </label>
             </div>
             {existingCustomer && (
@@ -356,8 +377,8 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
           <aside className="pos-sidebar">
             <fieldset className="card order-group">
             <legend>Due date and payment</legend>
-            <p className="order-date-note">Order date: <strong><time dateTime={today}>{today}</time></strong></p>
-            <div className="turnaround-bar" role="group" aria-label="Turnaround preset">
+            <p className="order-date-note">Order date: <strong><time dateTime={editOrder?.date ?? today}>{editOrder?.date ?? today}</time></strong></p>
+            {!editOrder && <div className="turnaround-bar" role="group" aria-label="Turnaround preset">
               <button
                 type="button"
                 className={turnaround === 'normal' ? 'button turnaround-active' : 'secondary-button'}
@@ -372,14 +393,14 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
               >
                 Next-day (+1 day)
               </button>
-            </div>
+            </div>}
             <div className="form-grid">
               <label>
                 Due date
                 <input
                   name="dueDate"
                   type="date"
-                  min={today}
+                  min={editOrder?.date ?? today}
                   value={dueDate}
                   onChange={(event) => {
                     setDueDate(event.target.value)
@@ -388,12 +409,12 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
                   required
                 />
               </label>
-              <label>
+              {!editOrder && <label>
                 Advance (₹)
                 <input type="number" inputMode="decimal" min="0" step="0.01" value={advanceInput}
                   placeholder="0.00" onChange={(event) => setAdvanceInput(event.target.value)} />
-              </label>
-              {advance > 0 && <>
+              </label>}
+              {!editOrder && advance > 0 && <>
                 <label>Advance method
                   <select name="method" required defaultValue="">
                     <option value="" disabled>Choose payment method</option>
@@ -407,29 +428,31 @@ export default function WalkInOrder({ children, shop, sampleRequest, repeatCusto
                   </select>
                 </label>
               </>}
+              {canManageOrders && <>
+                <label>Discount (%)
+                  <input type="number" inputMode="decimal" min="0" max="100" step="0.01"
+                    value={discountInput} onChange={(event) => setDiscountInput(event.target.value)} />
+                </label>
+                <label className="round-off-option">
+                  <input type="checkbox" checked={roundToRupee} onChange={(event) => setRoundToRupee(event.target.checked)} />
+                  Round to nearest rupee
+                </label>
+              </>}
             </div>
-            <OrderAmounts total={total} advance={advance} summary={summarizeLines(lines)} />
+            <OrderAmounts pricing={pricing} advance={advance} summary={summarizeLines(lines)} editing={Boolean(editOrder)} />
             {error && <p className="order-error" role="alert">{error}</p>}
             <p style={{ margin: '0.85rem 0 0' }}>
               <button className="button" type="submit" style={{ width: '100%' }}>Preview draft receipt</button>
             </p>
           </fieldset>
           {draft && <>
-            <DraftReceipt draft={draft} />
-            <button type="button" className="button" style={{ width: '100%' }} disabled={busy} onClick={() => write('createOrder', {
-              source: draft.source,
-              requestId: draft.requestId,
-              shop: draft.shopId,
-              customer: draft.customer,
-              phone: draft.phone,
-              dueDate: draft.dueDate,
-              returnLocation: draft.returnLocation,
-              lines: draft.lines,
-              advance: draft.advanceInput,
-              method: draft.method,
-              paymentShop: draft.paymentShop,
-            }, onSaved)}>{busy ? 'Saving…' : saveError ? 'Retry save' : sampleMode ? 'Save sample order' : 'Save order'}</button>
-            {saveError && <p className="order-error" role="alert">{saveError} Retry this save in the same browser tab. If you closed it, search for the order before entering it again.</p>}
+            <DraftReceipt draft={draft} editing={Boolean(editOrder)} />
+            <button type="button" className="button" style={{ width: '100%' }} disabled={busy} onClick={saveDraft}>
+              {busy ? 'Saving…' : saveError ? 'Retry save' : editOrder ? 'Save changes' : sampleMode ? 'Save sample order' : 'Save order'}
+            </button>
+            {saveError && <p className="order-error" role="alert">{saveError} {editOrder
+              ? 'Retry this save in the same tab, or refresh the order before making further changes.'
+              : 'Retry this save in the same browser tab. If you closed it, search for the order before entering it again.'}</p>}
           </>}
           </aside>
         </div>

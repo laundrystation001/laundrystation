@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { amountPaid, formatMoney, formatSlipDate, lineTotal, nextOrderStatus, normalizePhone, paymentMethods, shopDate, toPaise } from './orderValues'
+import { amountPaid, formatMoney, formatSlipDate, isEditableOrder, lineTotal, nextOrderStatus, normalizePhone, paymentMethods, pricingRows, shopDate, toPaise } from './orderValues'
 import { branchDetails, businessGstin, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
 import { printReceiptOverBluetooth } from './bluetoothPrint'
+import WalkInOrder from './WalkInOrder'
 
 function shopPhoneLabel(shopId) {
   const raw = branchDetails[shopId]?.phone
@@ -75,6 +76,7 @@ function CustomerSlip({ order, paid }) {
       </table>
 
       <dl className="slip-totals">
+        {pricingRows(order).map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>{formatMoney(amount)}</dd></div>)}
         <div><dt>Order Total</dt><dd>{formatMoney(order.total)}</dd></div>
         <div><dt>Paid</dt><dd>{formatMoney(paid)}</dd></div>
         <div className="slip-balance"><dt>Balance Due</dt><dd>{balance}</dd></div>
@@ -96,6 +98,7 @@ function downloadSlipPng(order, paid) {
     '----------------------------------------',
     ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} × ${formatMoney(toPaise(line.price))} = ${formatMoney(lineTotal(line))}`),
     '----------------------------------------',
+    ...pricingRows(order).map(([label, amount]) => `${label}: ${formatMoney(amount)}`),
     `Order Total: ${formatMoney(order.total)}`,
     `Paid: ${formatMoney(paid)}`,
     `Balance Due: ${order.status === 'Cancelled' ? '—' : formatMoney(order.total - paid)}`,
@@ -142,9 +145,10 @@ function downloadSlipPng(order, paid) {
   }, 'image/png')
 }
 
-function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
+function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, onRepeatOrder }) {
   const { write, busy, error } = useDataWrite()
   const [cancelling, setCancelling] = useState(false)
+  const [editing, setEditing] = useState(null)
   const [payingBalance, setPayingBalance] = useState(false)
   const [btBusy, setBtBusy] = useState(false)
   const [btMessage, setBtMessage] = useState('')
@@ -177,6 +181,7 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
     `Laundry Station ${sampleMode ? 'sample ' : ''}receipt ${order.receipt}`,
     `${shopName(order.shop)} (${shopPhoneLabel(order.shop)})`,
     ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} · ${formatMoney(lineTotal(line))}`),
+    ...pricingRows(order).map(([label, amount]) => `${label}: ${formatMoney(amount)}`),
     `Due ${formatSlipDate(order.dueDate)}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
   ].join('\n')
 
@@ -203,10 +208,23 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
     }
   }
 
+  if (editing && canManageOrders) {
+    return (
+      <article className="card order-details">
+        <button type="button" className="secondary-button" onClick={() => setEditing(null)}>Back to order</button>
+        <WalkInOrder shop={shops.find((shop) => shop.id === editing.shop)} editOrder={editing}
+          canManageOrders={canManageOrders} paid={paid} onSaved={() => { setEditing(null); onChange() }} />
+      </article>
+    )
+  }
+
   return (
     <article className="card order-details">
       <CustomerSlip order={order} paid={paid} />
       <div className="counter-bar">
+        {canManageOrders && isEditableOrder(order) && (
+          <button type="button" className="secondary-button" disabled={busy || btBusy} onClick={() => setEditing(order)}>Edit order</button>
+        )}
         <button type="button" className="secondary-button" onClick={() => window.print()}>{sampleMode ? 'Print sample slip' : 'Print slip'}</button>
         <button type="button" className="secondary-button" disabled={btBusy} onClick={() => handleBluetoothPrint(false)}>
           {btBusy ? 'Printing BT…' : 'Bluetooth print (COM15)'}
@@ -290,10 +308,13 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
       {error && <p className="order-error" role="alert">{error} You can retry the same operation.</p>}
       <h4>Order history</h4>
       <ol>
-        {order.history.map((entry) => (
-          <li key={entry.action}>
+        {order.history.map((entry, index) => (
+          <li key={index}>
             <time dateTime={entry.at}>{new Date(entry.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</time>
             {' · '}{entry.action} · {entry.actor}{entry.note && ` · ${entry.note}`}
+            {entry.action === 'Edited' && entry.before.total !== entry.after.total && (
+              <> · Total {formatMoney(entry.before.total)} → {formatMoney(entry.after.total)}</>
+            )}
           </li>
         ))}
       </ol>
@@ -301,7 +322,7 @@ function OrderDetails({ order, payments, canCancel, onChange, onRepeatOrder }) {
   )
 }
 
-export default function Orders({ snapshot, selectedId, setSelectedId, canCancel, onChange, onRepeatOrder }) {
+export default function Orders({ snapshot, selectedId, setSelectedId, canCancel, canManageOrders, onChange, onRepeatOrder }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('All orders')
   const { orders, payments } = snapshot
@@ -352,7 +373,8 @@ export default function Orders({ snapshot, selectedId, setSelectedId, canCancel,
             ))}
           </ul>
           {selected ? (
-            <OrderDetails key={selected.id} order={selected} payments={payments} canCancel={canCancel} onChange={onChange} onRepeatOrder={onRepeatOrder} />
+            <OrderDetails key={selected.id} order={selected} payments={payments} canCancel={canCancel}
+              canManageOrders={canManageOrders} onChange={onChange} onRepeatOrder={onRepeatOrder} />
           ) : (
             <div className="card">
               <p style={{ margin: 0, color: 'var(--dash-muted)' }}>Select an order from the list to view its slip, payments, and history.</p>

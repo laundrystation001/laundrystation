@@ -9,6 +9,29 @@ export function lineTotal(line) {
   return Number.isSafeInteger(scaledTotal) ? Math.round(scaledTotal / 1000) : NaN
 }
 
+export function orderPricing(lines, discountBps = 0, roundToRupee = false) {
+  const subtotal = lines.reduce((sum, line) => sum + lineTotal(line), 0)
+  if (!Number.isSafeInteger(subtotal) || !Number.isInteger(discountBps) || discountBps < 0 || discountBps > 10000) {
+    return { subtotal, total: NaN }
+  }
+  const discount = Number((BigInt(subtotal) * BigInt(discountBps) + 5000n) / 10000n)
+  const net = subtotal - discount
+  const rounded = roundToRupee ? ((BigInt(net) + 50n) / 100n) * 100n : BigInt(net)
+  const total = Number(rounded)
+  return { subtotal, discountBps, discount, roundToRupee, roundOff: total - net, total }
+}
+
+export function pricingRows(order) {
+  if (!order.discountBps && !order.roundToRupee) return []
+  return [
+    ['Subtotal', order.subtotal],
+    ...(order.discountBps ? [[`Discount (${order.discountBps / 100}%)`, -order.discount]] : []),
+    ...(order.roundToRupee ? [['Round-off', order.roundOff]] : []),
+  ]
+}
+
+export const isEditableOrder = (order) => ['Received', 'Processing', 'Ready'].includes(order.status)
+
 export function normalizePhone(phone) {
   return String(phone ?? '').trim().replace(/[\s()-]/g, '').replace(/^\+91/, '')
 }

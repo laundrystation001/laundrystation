@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildEscPosReceipt } from '../src/bluetoothPrint.js'
+import { orderPricing } from '../src/orderValues.js'
 
 test('buildEscPosReceipt formats compact 80mm ESC/POS payload with GSTIN and date', () => {
   const order = {
@@ -61,4 +62,21 @@ test('buildEscPosReceipt switches to compact Font B when order has more than 6 i
     }
   }
   assert.equal(hasFontB, true)
+})
+
+test('Bluetooth receipt itemizes the discount and signed round-off', () => {
+  const lines = [{ description: 'Wash', quantity: '1', unit: 'item', price: '504' }]
+  const order = {
+    receipt: 'M-002', status: 'Received', shop: 'mussoorie-road',
+    date: '2026-12-06', dueDate: '2026-12-09', customer: 'Demo Customer', phone: '0000000001',
+    lines, ...orderPricing(lines, 1000, true),
+  }
+  const text = Buffer.from(buildEscPosReceipt(order, 10000)).toString('latin1')
+  assert.match(text, /Subtotal +Rs\.504\.00/)
+  assert.match(text, /Discount \(10%\) +-Rs\.50\.40/)
+  assert.match(text, /Round-off +Rs\.0\.40/)
+  assert.match(text, /TOTAL +Rs\.454\.00/)
+  assert.match(text, /BALANCE DUE +Rs\.354\.00/)
+  assert.equal(orderPricing([{ ...lines[0], price: '504.40' }], 0, true).roundOff, -40)
+  assert.equal(orderPricing([{ ...lines[0], price: '504.50' }], 0, true).roundOff, 50)
 })

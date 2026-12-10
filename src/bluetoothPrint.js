@@ -1,5 +1,5 @@
 import { businessGstin } from './businessDetails.js'
-import { formatMoney, formatSlipDate, lineTotal } from './orderValues.js'
+import { formatMoney, formatSlipDate, lineTotal, pricingRows } from './orderValues.js'
 import { shopName } from './shops.js'
 
 const FONT_A_WIDTH = 48
@@ -186,6 +186,7 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
 
   pushLine(subDivider)
   pushBytes(CMD.boldOn)
+  for (const [label, amount] of pricingRows(order)) pushLine(twoCol(label, asciiMoney(amount), width))
   pushLine(twoCol('TOTAL', asciiMoney(order.total), width))
   pushBytes(CMD.boldOff)
   pushLine(twoCol('PAID', asciiMoney(paid), width))
