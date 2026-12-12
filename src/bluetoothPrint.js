@@ -3,7 +3,6 @@ import { formatMoney, formatSlipDate, lineTotal, pricingRows } from './orderValu
 import { shopName } from './shops.js'
 
 const FONT_A_WIDTH = 48
-const FONT_B_WIDTH = 64
 const CHUNK_SIZE = 256
 const CHUNK_DELAY_MS = 20
 
@@ -13,7 +12,6 @@ const GS = 0x1d
 const CMD = {
   init: [ESC, 0x40],
   fontA: [ESC, 0x4d, 0x00],
-  fontB: [ESC, 0x4d, 0x01],
   lineSpacingDefault: [ESC, 0x32],
   lineSpacingTight: [ESC, 0x33, 22],
   alignLeft: [ESC, 0x61, 0x00],
@@ -120,11 +118,10 @@ export async function loadLogoRasterBytes(src = '/laundry-emblem-print.png', tar
 
 /**
  * Builds compact 80mm ESC/POS byte payload for a Laundry Station order.
- * Switches to compact Font B automatically when an order has more than 6 items.
+ * Uses bold Font A and wraps long item lists for readable thermal text.
  */
 export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = null } = {}) {
-  const compact = order.lines.length > 6
-  const width = compact ? FONT_B_WIDTH : FONT_A_WIDTH
+  const width = FONT_A_WIDTH
   const divider = '='.repeat(width)
   const subDivider = '-'.repeat(width)
   const orderDate = order.date || order.orderDate || ''
@@ -138,7 +135,9 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
   const pushLine = (text = '') => pushBytes(encodeAscii(text + '\n'))
 
   pushBytes(CMD.init)
-  pushBytes(compact ? CMD.lineSpacingTight : CMD.lineSpacingDefault)
+  pushBytes(CMD.lineSpacingTight)
+  pushBytes(CMD.fontA)
+  pushBytes(CMD.boldOn)
   pushBytes(CMD.alignCenter)
 
   if (logoBytes && logoBytes.length > 0) {
@@ -146,27 +145,22 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
     pushLine('')
   }
 
-  pushBytes(CMD.boldOn)
   pushBytes(CMD.doubleOn)
   pushLine('LAUNDRY STATION')
   pushLine(`Slip: ${order.receipt}`)
   pushBytes(CMD.normalSize)
+  pushBytes(CMD.boldOn)
   pushLine(phoneLabel ? `${branch} | ${phoneLabel}` : branch)
   pushLine(`GSTIN: ${businessGstin}`)
-  pushBytes(CMD.boldOff)
 
-  pushBytes(compact ? CMD.fontB : CMD.fontA)
   pushBytes(CMD.alignLeft)
   pushLine(divider)
 
-  pushBytes(CMD.boldOn)
   pushLine(`Status: ${order.status}`)
-  pushBytes(CMD.boldOff)
   pushLine(twoCol(`Date: ${formatSlipDate(orderDate)}`, `Due: ${formatSlipDate(order.dueDate)}`, width))
   pushLine(`Cust: ${order.customer} (${order.phone})`)
   pushLine(subDivider)
 
-  pushBytes(CMD.boldOn)
   pushLine(twoCol('Item / Qty', 'Amount', width))
   pushLine(subDivider)
 
@@ -182,16 +176,14 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
       pushLine(twoCol(`  x ${qty}`, amt, width))
     }
   }
-  pushBytes(CMD.boldOff)
 
   pushLine(subDivider)
-  pushBytes(CMD.boldOn)
   for (const [label, amount] of pricingRows(order)) pushLine(twoCol(label, asciiMoney(amount), width))
+  pushBytes(CMD.doubleOn)
   pushLine(twoCol('TOTAL', asciiMoney(order.total), width))
-  pushBytes(CMD.boldOff)
   pushLine(twoCol('PAID', asciiMoney(paid), width))
-  pushBytes(CMD.boldOn)
   pushLine(twoCol('BALANCE DUE', balance, width))
+  pushBytes(CMD.normalSize)
   pushBytes(CMD.boldOff)
   pushLine(divider)
 

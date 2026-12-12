@@ -32,7 +32,7 @@ test('buildEscPosReceipt formats compact 80mm ESC/POS payload with GSTIN and dat
   assert.doesNotMatch(text, /₹/)
 })
 
-test('buildEscPosReceipt switches to compact Font B when order has more than 6 items', () => {
+test('buildEscPosReceipt keeps bold readable Font A when order has more than 6 items', () => {
   const lines = Array.from({ length: 8 }, (_, idx) => ({
     id: String(idx + 1),
     description: `Garment ${idx + 1}`,
@@ -53,15 +53,23 @@ test('buildEscPosReceipt switches to compact Font B when order has more than 6 i
   }
 
   const bytes = buildEscPosReceipt(order, 0)
-  // Includes ESC M 1 (0x1b 0x4d 0x01) for Font B compact mode
+  let hasFontA = false
   let hasFontB = false
+  let hasBold = false
   for (let i = 0; i < bytes.length - 2; i++) {
+    if (bytes[i] === 0x1b && bytes[i + 1] === 0x4d && bytes[i + 2] === 0x00) {
+      hasFontA = true
+    }
     if (bytes[i] === 0x1b && bytes[i + 1] === 0x4d && bytes[i + 2] === 0x01) {
       hasFontB = true
-      break
+    }
+    if (bytes[i] === 0x1b && bytes[i + 1] === 0x45 && bytes[i + 2] === 0x01) {
+      hasBold = true
     }
   }
-  assert.equal(hasFontB, true)
+  assert.equal(hasFontA, true)
+  assert.equal(hasFontB, false)
+  assert.equal(hasBold, true)
 })
 
 test('Bluetooth receipt itemizes the discount and signed round-off', () => {
