@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { amountPaid, formatMoney, formatSlipDate, isEditableOrder, lineTotal, nextOrderStatus, normalizePhone, paymentMethods, pricingRows, shopDate, toPaise } from './orderValues'
+import { amountPaid, formatMoney, formatSlipDate, isEditableOrder, lineTotal, matchesOrderFilter, nextOrderStatus, normalizePhone, paymentMethods, pricingRows, shopDate, toPaise } from './orderValues'
 import { branchDetails, businessGstin, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
 import { printReceiptOverBluetooth } from './bluetoothPrint'
@@ -14,15 +14,11 @@ function shopPhoneLabel(shopId) {
   return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
 }
 
-const filters = ['All orders', 'Due today', 'Overdue', 'Ready for pickup', 'Unpaid']
 const open = (order) => !['Cancelled', 'Collected'].includes(order.status)
+const filters = ['All orders', 'Today orders', 'Reminder', 'Due today', 'Overdue', 'Ready for pickup', 'Unpaid']
 
 function matchesFilter(order, payments, filter, today) {
-  if (filter === 'Due today') return open(order) && order.dueDate === today
-  if (filter === 'Overdue') return open(order) && order.dueDate < today
-  if (filter === 'Ready for pickup') return order.status === 'Ready'
-  if (filter === 'Unpaid') return order.status !== 'Cancelled' && amountPaid(order, payments) < order.total
-  return true
+  return matchesOrderFilter(order, payments, filter, today)
 }
 
 function CustomerSlip({ order, paid }) {
@@ -332,14 +328,23 @@ export default function Orders({ snapshot, selectedId, setSelectedId, canCancel,
   const matching = orders.filter((order) => matchesFilter(order, payments, filter, today) &&
     (!textQuery || order.receipt.includes(query.trim().toUpperCase()) || (phone && order.phone.includes(phone)) || order.customer.toLowerCase().includes(textQuery)))
   const selected = matching.find((order) => order.id === selectedId)
+  const matchingIds = matching.map((order) => order.id).join('|')
+
+  useEffect(() => {
+    if (!matchingIds) {
+      if (selectedId) setSelectedId(null)
+      return
+    }
+    if (!matching.some((order) => order.id === selectedId)) setSelectedId(matching[0].id)
+  }, [matchingIds, selectedId, setSelectedId])
 
   return (
     <section className="counter-section">
       <h2>Orders</h2>
       <div className="counter-bar">
-        {filters.slice(1).map((key) => (
+        {filters.map((key) => (
           <button type="button" key={key} className="secondary-button" aria-pressed={filter === key}
-            onClick={() => setFilter(filter === key ? 'All orders' : key)}>
+            onClick={() => setFilter(key)}>
             {key} ({orders.filter((order) => matchesFilter(order, payments, key, today)).length})
           </button>
         ))}
