@@ -30,6 +30,8 @@ test('buildEscPosReceipt formats compact 80mm ESC/POS payload with GSTIN and dat
   assert.match(text, /Wash & Fold \(1 kg\)/)
   assert.match(text, /Rs\.60\.00/)
   assert.doesNotMatch(text, /₹/)
+  assert.match(text, /\x1b\x45\x01\x1b\x47\x01\x1d\x21\x01Status: Received/)
+  assert.match(text, /\x1d\x21\x00\x1b\x45\x00\x1b\x47\x00\x1b\x61\x00.*?\x1b\x61\x01Thank you! Visit again/s)
 })
 
 test('buildEscPosReceipt keeps bold readable Font A when order has more than 6 items', () => {
@@ -83,8 +85,8 @@ test('Bluetooth receipt itemizes the discount and signed round-off', () => {
   assert.match(text, /Subtotal +Rs\.504\.00/)
   assert.match(text, /Discount \(10%\) +-Rs\.50\.40/)
   assert.match(text, /Round-off +Rs\.0\.40/)
-  assert.match(text, /TOTAL +Rs\.454\.00/)
-  assert.match(text, /BALANCE DUE +Rs\.354\.00/)
+  assert.match(text, /\x1b\x61\x02TOTAL  Rs\.454\.00\n/)
+  assert.match(text, /TOTAL  Rs\.454\.00\nPAID  Rs\.100\.00\nBALANCE DUE  Rs\.354\.00\n/)
   assert.equal(orderPricing([{ ...lines[0], price: '504.40' }], 0, true).roundOff, -40)
   assert.equal(orderPricing([{ ...lines[0], price: '504.50' }], 0, true).roundOff, 50)
 })

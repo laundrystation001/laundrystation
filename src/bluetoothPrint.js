@@ -16,8 +16,10 @@ const CMD = {
   lineSpacingTight: [ESC, 0x33, 22],
   alignLeft: [ESC, 0x61, 0x00],
   alignCenter: [ESC, 0x61, 0x01],
+  alignRight: [ESC, 0x61, 0x02],
   boldOn: [ESC, 0x45, 0x01, ESC, 0x47, 0x01],
   boldOff: [ESC, 0x45, 0x00, ESC, 0x47, 0x00],
+  largeHeightOn: [GS, 0x21, 0x01],
   doubleOn: [GS, 0x21, 0x11],
   normalSize: [GS, 0x21, 0x00],
   partialCut: [GS, 0x56, 0x42, 0x00],
@@ -149,13 +151,15 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
   pushLine('LAUNDRY STATION')
   pushLine(`Slip: ${order.receipt}`)
   pushBytes(CMD.normalSize)
-  pushBytes(CMD.boldOn)
+  pushBytes(CMD.boldOff)
   pushLine(phoneLabel ? `${branch} | ${phoneLabel}` : branch)
   pushLine(`GSTIN: ${businessGstin}`)
 
   pushBytes(CMD.alignLeft)
   pushLine(divider)
 
+  pushBytes(CMD.boldOn)
+  pushBytes(CMD.largeHeightOn)
   pushLine(`Status: ${order.status}`)
   pushLine(twoCol(`Date: ${formatSlipDate(orderDate)}`, `Due: ${formatSlipDate(order.dueDate)}`, width))
   pushLine(`Cust: ${order.customer} (${order.phone})`)
@@ -179,16 +183,16 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
 
   pushLine(subDivider)
   for (const [label, amount] of pricingRows(order)) pushLine(twoCol(label, asciiMoney(amount), width))
-  pushBytes(CMD.doubleOn)
-  pushLine(twoCol('TOTAL', asciiMoney(order.total), width))
-  pushLine(twoCol('PAID', asciiMoney(paid), width))
-  pushLine(twoCol('BALANCE DUE', balance, width))
+  pushBytes(CMD.alignRight)
+  pushLine(`TOTAL  ${asciiMoney(order.total)}`)
+  pushLine(`PAID  ${asciiMoney(paid)}`)
+  pushLine(`BALANCE DUE  ${balance}`)
   pushBytes(CMD.normalSize)
   pushBytes(CMD.boldOff)
+  pushBytes(CMD.alignLeft)
   pushLine(divider)
 
   pushBytes(CMD.alignCenter)
-  pushBytes(CMD.boldOn)
   pushLine('Thank you! Visit again.')
   pushBytes(CMD.boldOff)
   pushLine('')
