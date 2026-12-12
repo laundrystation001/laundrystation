@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildEscPosReceipt } from '../src/bluetoothPrint.js'
-import { orderPricing } from '../src/orderValues.js'
+import { lineRate, lineTotal, orderPricing } from '../src/orderValues.js'
+
+test('receipt line rate supports current price and older unitPrice shapes', () => {
+  assert.equal(lineRate({ price: '60', quantity: 1, unit: 'kg' }), 6000)
+  assert.equal(lineRate({ unitPrice: 6000, quantity: 1, unit: 'kg' }), 6000)
+  assert.equal(lineTotal({ price: '60', quantity: '1', unit: 'kg' }), 6000)
+  assert.equal(lineTotal({ unitPrice: 6000, quantity: '1', unit: 'kg' }), 6000)
+})
 
 test('buildEscPosReceipt formats compact 80mm ESC/POS payload with GSTIN and date', () => {
   const order = {

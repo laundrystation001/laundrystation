@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { amountPaid, formatMoney, formatSlipDate, isEditableOrder, lineTotal, matchesOrderFilter, nextOrderStatus, normalizePhone, paymentMethods, pricingRows, shopDate, toPaise } from './orderValues'
+import { amountPaid, formatMoney, formatSlipDate, isEditableOrder, lineRate, lineTotal, matchesOrderFilter, nextOrderStatus, normalizePhone, paymentMethods, pricingRows, shopDate } from './orderValues'
 import { branchDetails, businessGstin, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
 import { printReceiptOverBluetooth } from './bluetoothPrint'
@@ -64,7 +64,7 @@ function CustomerSlip({ order, paid }) {
             <tr key={line.id}>
               <td><strong>{line.description}</strong></td>
               <td><strong>{line.quantity} {line.unit}</strong></td>
-              <td>{formatMoney(toPaise(line.price))}</td>
+              <td>{formatMoney(lineRate(line))}</td>
               <td><strong>{formatMoney(lineTotal(line))}</strong></td>
             </tr>
           ))}
@@ -92,7 +92,7 @@ function downloadSlipPng(order, paid) {
     `Order Date: ${formatSlipDate(order.date)} · Due Date: ${formatSlipDate(order.dueDate)}`,
     order.returnLocation ? `Return Location: ${order.returnLocation}` : null,
     '----------------------------------------',
-    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} × ${formatMoney(toPaise(line.price))} = ${formatMoney(lineTotal(line))}`),
+    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} × ${formatMoney(lineRate(line))} = ${formatMoney(lineTotal(line))}`),
     '----------------------------------------',
     ...pricingRows(order).map(([label, amount]) => `${label}: ${formatMoney(amount)}`),
     `Order Total: ${formatMoney(order.total)}`,
@@ -176,7 +176,7 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
   const message = [
     `Laundry Station ${sampleMode ? 'sample ' : ''}receipt ${order.receipt}`,
     `${shopName(order.shop)} (${shopPhoneLabel(order.shop)})`,
-    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} · ${formatMoney(toPaise(line.price))}/${line.unit} · ${formatMoney(lineTotal(line))}`),
+    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} · ${formatMoney(lineRate(line))}/${line.unit} · ${formatMoney(lineTotal(line))}`),
     ...pricingRows(order).map(([label, amount]) => `${label}: ${formatMoney(amount)}`),
     `Due ${formatSlipDate(order.dueDate)}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
   ].join('\n')

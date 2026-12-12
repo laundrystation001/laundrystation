@@ -5,8 +5,17 @@ export const toPaise = (amount) => Math.round(Number(amount) * 100)
 
 export function lineTotal(line) {
   const quantityInThousandths = Math.round(Number(line.quantity) * 1000)
-  const scaledTotal = quantityInThousandths * toPaise(line.price)
+  const scaledTotal = quantityInThousandths * lineRate(line)
   return Number.isSafeInteger(scaledTotal) ? Math.round(scaledTotal / 1000) : NaN
+}
+
+export function lineRate(line) {
+  if (line.price != null) {
+    const paise = toPaise(line.price)
+    return Number.isSafeInteger(paise) ? paise : 0
+  }
+  const paise = Number.isFinite(Number(line.unitPrice)) ? Math.round(Number(line.unitPrice)) : 0
+  return Number.isSafeInteger(paise) ? paise : 0
 }
 
 export function orderPricing(lines, discountBps = 0, roundToRupee = false) {
