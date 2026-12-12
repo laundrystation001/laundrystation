@@ -49,6 +49,31 @@ export function addDaysToShopDate(days, date = new Date()) {
   return shopDate(next)
 }
 
+export function addDaysToIsoDate(date, days) {
+  const [year, month, day] = String(date).split('-').map(Number)
+  if (!year || !month || !day) return ''
+  const next = new Date(Date.UTC(year, month - 1, day))
+  next.setUTCDate(next.getUTCDate() + days)
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`
+}
+
+export function isOpenOrder(order) {
+  return !['Cancelled', 'Collected'].includes(order.status)
+}
+
+export function matchesOrderFilter(order, payments, filter, today = shopDate()) {
+  if (filter === 'Today orders') return order.date === today
+  if (filter === 'Reminder') {
+    const tomorrow = addDaysToIsoDate(today, 1)
+    return isOpenOrder(order) && order.dueDate === tomorrow
+  }
+  if (filter === 'Due today') return isOpenOrder(order) && order.dueDate === today
+  if (filter === 'Overdue') return isOpenOrder(order) && order.dueDate < today
+  if (filter === 'Ready for pickup') return order.status === 'Ready'
+  if (filter === 'Unpaid') return order.status !== 'Cancelled' && amountPaid(order, payments) < order.total
+  return true
+}
+
 export const nextOrderStatus = { Received: 'Ready', Processing: 'Ready', Ready: 'Collected' }
 export const paymentMethods = ['UPI', 'CASH']
 export const expenseCategories = ['Supplies', 'Rent', 'Electricity', 'Delivery', 'Repairs', 'Wages', 'Other']
