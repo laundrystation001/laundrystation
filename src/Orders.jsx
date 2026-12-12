@@ -176,7 +176,7 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
   const message = [
     `Laundry Station ${sampleMode ? 'sample ' : ''}receipt ${order.receipt}`,
     `${shopName(order.shop)} (${shopPhoneLabel(order.shop)})`,
-    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} · ${formatMoney(lineTotal(line))}`),
+    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit} · ${formatMoney(toPaise(line.price))}/${line.unit} · ${formatMoney(lineTotal(line))}`),
     ...pricingRows(order).map(([label, amount]) => `${label}: ${formatMoney(amount)}`),
     `Due ${formatSlipDate(order.dueDate)}. Total ${formatMoney(order.total)}. Paid ${formatMoney(paid)}. Balance ${formatMoney(order.total - paid)}.`,
   ].join('\n')
