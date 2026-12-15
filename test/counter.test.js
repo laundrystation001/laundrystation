@@ -74,6 +74,7 @@ test('database access, order lifecycle, request confirmation and sample recovery
     await db.exec(await readFile(new URL('../supabase/migrations/202612100001_order_adjustments.sql', import.meta.url), 'utf8'))
     await db.exec(await readFile(new URL('../supabase/migrations/202612150001_delete_orders.sql', import.meta.url), 'utf8'))
     await db.exec(await readFile(new URL('../supabase/migrations/202612150002_monthly_billing.sql', import.meta.url), 'utf8'))
+    await db.exec(await readFile(new URL('../supabase/migrations/202612150002_monthly_billing.sql', import.meta.url), 'utf8'))
     await db.query('update public.laundry_staff set can_manage_orders = true where id = $1', [owner])
     await identity(db, 'authenticated', counter)
     await assert.rejects(write(db, 'deleteOrder', { orderId: order.id, expectedStatus: order.status, expectedVersion: 0 }), { code: '42501' })

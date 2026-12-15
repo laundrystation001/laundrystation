@@ -1,4 +1,4 @@
-create table public.laundry_monthly_accounts (
+create table if not exists public.laundry_monthly_accounts (
   id uuid primary key default gen_random_uuid(),
   customer text not null check (length(trim(customer)) between 1 and 100),
   phone text not null unique check (phone ~ '^[0-9]{10}$'),
@@ -12,7 +12,7 @@ create table public.laundry_monthly_accounts (
   history jsonb not null default '[]'
 );
 
-create table public.laundry_monthly_entries (
+create table if not exists public.laundry_monthly_entries (
   id uuid primary key default gen_random_uuid(),
   "accountId" uuid not null references public.laundry_monthly_accounts(id) on delete cascade,
   date date not null,
@@ -31,7 +31,7 @@ create table public.laundry_monthly_entries (
   version integer not null default 0
 );
 
-create table public.laundry_monthly_payments (
+create table if not exists public.laundry_monthly_payments (
   id uuid primary key default gen_random_uuid(),
   "accountId" uuid not null references public.laundry_monthly_accounts(id) on delete cascade,
   amount bigint not null check (amount between 1 and 9007199254740991),
@@ -50,8 +50,8 @@ alter table public.laundry_monthly_payments enable row level security;
 revoke all on public.laundry_monthly_accounts, public.laundry_monthly_entries,
   public.laundry_monthly_payments from public, anon, authenticated;
 
-create index laundry_monthly_entries_account_date on public.laundry_monthly_entries ("accountId", date, at);
-create index laundry_monthly_payments_account_date on public.laundry_monthly_payments ("accountId", date, at);
+create index if not exists laundry_monthly_entries_account_date on public.laundry_monthly_entries ("accountId", date, at);
+create index if not exists laundry_monthly_payments_account_date on public.laundry_monthly_payments ("accountId", date, at);
 
 create or replace function public.laundry_snapshot() returns jsonb
 language plpgsql stable security definer set search_path = ''
@@ -74,7 +74,14 @@ begin
 end;
 $$;
 
-alter function public.laundry_write(text, uuid, jsonb) rename to laundry_write_before_monthly;
+do $migration$
+begin
+  if to_regprocedure('public.laundry_write_before_monthly(text,uuid,jsonb)') is null then
+    alter function public.laundry_write(text, uuid, jsonb)
+      rename to laundry_write_before_monthly;
+  end if;
+end;
+$migration$;
 
 create or replace function public.laundry_write(action text, operation_id uuid, payload jsonb) returns jsonb
 language plpgsql security definer set search_path = ''
