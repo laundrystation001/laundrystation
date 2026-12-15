@@ -154,6 +154,21 @@ export function createSampleStore() {
     return order
   }
 
+  function deleteOrder(input, actor, at) {
+    requireValue(actor === 'Demo Owner', 'Only the owner can delete orders.')
+    const order = orders.find((record) => record.id === input.orderId)
+    requireValue(order && order.status === input.expectedStatus && order.version === input.expectedVersion,
+      'The order has changed. Refresh and try again.')
+    for (let index = payments.length - 1; index >= 0; index--) {
+      if (payments[index].orderId === order.id) payments.splice(index, 1)
+    }
+    for (const request of requests) {
+      if (request.orderId === order.id) request.orderId = null
+    }
+    orders.splice(orders.indexOf(order), 1)
+    return { id: order.id, receipt: order.receipt }
+  }
+
   function recordPayment(input, actor, at) {
     const order = orders.find((record) => record.id === input.orderId)
     requireValue(order && order.status !== 'Cancelled', 'This order cannot accept a payment.')
@@ -175,7 +190,7 @@ export function createSampleStore() {
     return record
   }
 
-  const actions = { createOrder, editOrder, changeStatus, recordPayment, recordExpense }
+  const actions = { createOrder, editOrder, changeStatus, deleteOrder, recordPayment, recordExpense }
 
   return {
     snapshot() {

@@ -141,9 +141,10 @@ function downloadSlipPng(order, paid) {
   }, 'image/png')
 }
 
-function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, onRepeatOrder }) {
+function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, onRepeatOrder, onDeleted }) {
   const { write, busy, error } = useDataWrite()
   const [cancelling, setCancelling] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(null)
   const [payingBalance, setPayingBalance] = useState(false)
   const [btBusy, setBtBusy] = useState(false)
@@ -221,6 +222,10 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
         {canManageOrders && isEditableOrder(order) && (
           <button type="button" className="secondary-button" disabled={busy || btBusy} onClick={() => setEditing(order)}>Edit order</button>
         )}
+        {canManageOrders && (
+          <button type="button" className="secondary-button" disabled={busy || btBusy}
+            onClick={() => setDeleting(!deleting)}>{deleting ? 'Keep order' : 'Delete order'}</button>
+        )}
         <button type="button" className="secondary-button" onClick={() => window.print()}>{sampleMode ? 'Print sample slip' : 'Print slip'}</button>
         <button type="button" className="secondary-button" disabled={btBusy} onClick={() => handleBluetoothPrint(false)}>
           {btBusy ? 'Printing BT…' : 'Bluetooth print (COM15)'}
@@ -266,6 +271,19 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
         }}>
           <label>Cancellation reason <input name="note" required maxLength={500} /></label>
           <button type="submit" className="secondary-button" disabled={busy}>Confirm cancellation</button>
+        </form>
+      )}
+      {canManageOrders && deleting && (
+        <form className="form-grid detail-form" onSubmit={(event) => {
+          event.preventDefault()
+          write('deleteOrder', { orderId: order.id, expectedStatus: order.status, expectedVersion: order.version ?? 0 }, () => {
+            setDeleting(false)
+            onDeleted()
+            onChange()
+          })
+        }}>
+          <p>Delete {order.receipt} permanently? This also removes its payments and cannot be undone.</p>
+          <button type="submit" className="secondary-button" disabled={busy}>Confirm delete</button>
         </form>
       )}
       <div className="payments-heading">
@@ -332,11 +350,14 @@ export default function Orders({ snapshot, selectedId, setSelectedId, canCancel,
 
   useEffect(() => {
     if (!matchingIds) {
-      if (selectedId) setSelectedId(null)
+      if (selectedId && orders.some((order) => order.id === selectedId)) setSelectedId(null)
       return
     }
-    if (!matching.some((order) => order.id === selectedId)) setSelectedId(matching[0].id)
-  }, [matchingIds, selectedId, setSelectedId])
+    if (!matching.some((order) => order.id === selectedId)) {
+      const selectedExistsInSnapshot = selectedId && orders.some((order) => order.id === selectedId)
+      if (selectedExistsInSnapshot) setSelectedId(matching[0].id)
+    }
+  }, [matchingIds, selectedId, setSelectedId, orders])
 
   return (
     <section className="counter-section">
@@ -379,7 +400,8 @@ export default function Orders({ snapshot, selectedId, setSelectedId, canCancel,
           </ul>
           {selected ? (
             <OrderDetails key={selected.id} order={selected} payments={payments} canCancel={canCancel}
-              canManageOrders={canManageOrders} onChange={onChange} onRepeatOrder={onRepeatOrder} />
+              canManageOrders={canManageOrders} onChange={onChange} onRepeatOrder={onRepeatOrder}
+              onDeleted={() => setSelectedId(matching.find((order) => order.id !== selected.id)?.id ?? null)} />
           ) : (
             <div className="card">
               <p style={{ margin: 0, color: 'var(--dash-muted)' }}>Select an order from the list to view its slip, payments, and history.</p>

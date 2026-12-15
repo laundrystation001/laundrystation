@@ -72,8 +72,10 @@ test('database access, order lifecycle, request confirmation and sample recovery
 
     await db.exec('reset role')
     await db.exec(await readFile(new URL('../supabase/migrations/202612100001_order_adjustments.sql', import.meta.url), 'utf8'))
+    await db.exec(await readFile(new URL('../supabase/migrations/202612150001_delete_orders.sql', import.meta.url), 'utf8'))
     await db.query('update public.laundry_staff set can_manage_orders = true where id = $1', [owner])
     await identity(db, 'authenticated', counter)
+    await assert.rejects(write(db, 'deleteOrder', { orderId: order.id, expectedStatus: order.status, expectedVersion: 0 }), { code: '42501' })
 
     const session = (await snapshot(db))
     assert.equal(session.orders.length, 3)
@@ -111,6 +113,10 @@ test('database access, order lifecycle, request confirmation and sample recovery
     await assert.rejects(write(db, 'editOrder', { ...correction, expectedVersion: 1 }), /order has changed/)
     await write(db, 'changeStatus', { orderId: canalOrder.id, expectedStatus: 'Ready', status: 'Collected' })
     await assert.rejects(write(db, 'editOrder', { ...correction, expectedStatus: 'Collected', expectedVersion: 1 }), /no longer be edited/)
+    await write(db, 'deleteOrder', { orderId: canalOrder.id, expectedStatus: 'Collected', expectedVersion: 1 })
+    const deletedState = await snapshot(db)
+    assert.equal(deletedState.orders.some((row) => row.id === canalOrder.id), false)
+    assert.equal(deletedState.payments.some((row) => row.orderId === canalOrder.id), false)
     const payment = await write(db, 'recordPayment', { orderId: order.id, amount: '50', method: 'Sample UPI', shop: 'mussoorie-road' })
     assert.equal((await snapshot(db)).payments.find((row) => row.id === payment.id).actorId, owner)
     await assert.rejects(write(db, 'recordPayment', { orderId: order.id, amount: '50.01', method: 'Sample UPI', shop: 'mussoorie-road' }), /outstanding/)
