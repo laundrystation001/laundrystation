@@ -50,6 +50,8 @@ The sample recovery test restores a disposable PostgreSQL instance and checks th
 
 Before deploying the order adjustments dashboard to an existing project, apply `supabase/migrations/202612100001_order_adjustments.sql`. In Supabase Auth, copy the confirmed owner's user UUID and substitute it below. The owner must sign out and back in to load the permission.
 
+Before using the delete-order action on an existing project, apply `supabase/migrations/202612150001_delete_orders.sql` in the Supabase SQL Editor. The live `laundry_write` database function must be updated for deletion to appear to the staff dashboard.
+
 ```sql
 update public.laundry_staff
 set can_manage_orders = true

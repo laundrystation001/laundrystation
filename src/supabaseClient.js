@@ -30,6 +30,9 @@ async function rpc(name, args) {
   if (error?.code?.startsWith('22') || error?.code?.startsWith('23')) {
     throw new Error('Check the required fields and amounts and try again.')
   }
+  if (error?.message === 'Unknown operation.') {
+    throw new Error('This database needs the order-deletion migration. Apply supabase/migrations/202612150001_delete_orders.sql in Supabase SQL Editor.')
+  }
   if (error) throw new Error('The shared database could not complete the operation. Try again.')
   return data
 }
