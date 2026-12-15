@@ -4,7 +4,11 @@ import { createSampleStore, requireValue } from './sampleStore.js'
 const staff = ['Demo Owner', 'Demo Counter Staff']
 const sessionLifetime = 8 * 60 * 60 * 1000
 const requestWindow = 15 * 60 * 1000
-const writes = new Set(['/createOrder', '/editOrder', '/changeStatus', '/deleteOrder', '/recordPayment', '/recordExpense'])
+const writes = new Set([
+  '/createOrder', '/editOrder', '/changeStatus', '/deleteOrder', '/recordPayment', '/recordExpense',
+  '/createMonthlyAccount', '/addMonthlyEntry', '/editMonthlyEntry', '/deleteMonthlyEntry',
+  '/recordMonthlyPayment', '/setMonthlyAccountActive',
+])
 
 async function readBody(request) {
   requireValue(request.headers['content-type'] === 'application/json', 'Expected JSON.')

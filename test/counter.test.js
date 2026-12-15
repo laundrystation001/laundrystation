@@ -73,6 +73,7 @@ test('database access, order lifecycle, request confirmation and sample recovery
     await db.exec('reset role')
     await db.exec(await readFile(new URL('../supabase/migrations/202612100001_order_adjustments.sql', import.meta.url), 'utf8'))
     await db.exec(await readFile(new URL('../supabase/migrations/202612150001_delete_orders.sql', import.meta.url), 'utf8'))
+    await db.exec(await readFile(new URL('../supabase/migrations/202612150002_monthly_billing.sql', import.meta.url), 'utf8'))
     await db.query('update public.laundry_staff set can_manage_orders = true where id = $1', [owner])
     await identity(db, 'authenticated', counter)
     await assert.rejects(write(db, 'deleteOrder', { orderId: order.id, expectedStatus: order.status, expectedVersion: 0 }), { code: '42501' })
@@ -92,6 +93,48 @@ test('database access, order lifecycle, request confirmation and sample recovery
     await assert.rejects(write(db, 'editOrder', correction), { code: '42501' })
     await assert.rejects(write(db, 'createOrder', { ...sampleOrder, discountBps: 1000 }), { code: '42501' })
     await identity(db, 'authenticated', owner)
+    const monthlyAccount = await write(db, 'createMonthlyAccount', {
+      customer: 'Monthly Guest', phone: '7000000001', returnLocation: 'Hostel Reception',
+    })
+    await write(db, 'addMonthlyEntry', {
+      accountId: monthlyAccount.id, date: shopDate(), dueDate: shopDate(),
+      shop: 'mussoorie-road', category: 'Steam Iron', service: 'Shirt (Steam Iron)',
+      quantity: '3', unit: 'item', amount: '45.00', notes: 'Blue shirts',
+    })
+    await write(db, 'addMonthlyEntry', {
+      accountId: monthlyAccount.id, date: shopDate(), dueDate: shopDate(),
+      shop: 'mussoorie-road', category: 'Laundry by Kg', service: 'Wash & Fold',
+      quantity: '2.500', unit: 'kg', amount: '150.00', notes: 'Hostel laundry',
+    })
+    await write(db, 'recordMonthlyPayment', {
+      accountId: monthlyAccount.id, date: shopDate(), amount: '75.00',
+      method: 'UPI', shop: 'mussoorie-road',
+    })
+    const monthlyState = await snapshot(db)
+    const monthlyEntries = monthlyState.monthlyEntries.filter((entry) => entry.accountId === monthlyAccount.id)
+    assert.equal(monthlyEntries.length, 2)
+    assert.equal(monthlyEntries.reduce((sum, entry) => sum + entry.amount, 0), 19500)
+    assert.equal(monthlyState.monthlyPayments.find((payment) => payment.accountId === monthlyAccount.id).amount, 7500)
+    await write(db, 'editMonthlyEntry', {
+      entryId: monthlyEntries[0].id, expectedVersion: 0,
+      category: 'Corrected Iron', service: 'Corrected Shirt',
+      quantity: '4', unit: 'item', amount: '60.00', dueDate: shopDate(), notes: 'Corrected note',
+    })
+    await write(db, 'deleteMonthlyEntry', { entryId: monthlyEntries[1].id, expectedVersion: 0 })
+    const correctedState = await snapshot(db)
+    assert.equal(correctedState.monthlyEntries.filter((entry) => entry.accountId === monthlyAccount.id).length, 1)
+    assert.equal(correctedState.monthlyEntries.find((entry) => entry.accountId === monthlyAccount.id).amount, 6000)
+    await assert.rejects(write(db, 'recordMonthlyPayment', {
+      accountId: monthlyAccount.id, date: shopDate(), amount: '120.01',
+      method: 'UPI', shop: 'mussoorie-road',
+    }), /payment amount/)
+    await write(db, 'setMonthlyAccountActive', { accountId: monthlyAccount.id, active: false })
+    await assert.rejects(write(db, 'addMonthlyEntry', {
+      accountId: monthlyAccount.id, date: shopDate(),
+      shop: 'mussoorie-road', category: 'Steam Iron', service: 'Shirt',
+      quantity: '1', unit: 'item', amount: '15.00',
+    }), /active monthly account/)
+    await write(db, 'setMonthlyAccountActive', { accountId: monthlyAccount.id, active: true })
     const editId = randomUUID()
     await write(db, 'editOrder', correction, editId)
     await write(db, 'editOrder', correction, editId)

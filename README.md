@@ -52,6 +52,8 @@ Before deploying the order adjustments dashboard to an existing project, apply `
 
 Before using the delete-order action on an existing project, apply `supabase/migrations/202612150001_delete_orders.sql` in the Supabase SQL Editor. The live `laundry_write` database function must be updated for deletion to appear to the staff dashboard.
 
+Before using manual monthly billing on an existing project, apply `supabase/migrations/202612150002_monthly_billing.sql` in the Supabase SQL Editor. This adds monthly accounts, repeat visits, monthly payments, archive/continue controls, and the owner-only correction actions.
+
 ```sql
 update public.laundry_staff
 set can_manage_orders = true

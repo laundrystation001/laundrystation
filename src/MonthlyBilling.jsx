@@ -1,290 +1,591 @@
 import { useMemo, useState } from 'react'
 import { sampleMode } from './backendMode'
 import { dataApi } from './dataClient'
-import { amountPaid, formatMoney, paymentMethods, shopDate, toPaise } from './orderValues'
+import { formatMoney, normalizePhone, paymentMethods, shopDate, toPaise } from './orderValues'
+import { serviceCategories, serviceItems } from './services'
 import { shopName, shops } from './shops'
+import { printMonthlyStatementOverBluetooth } from './bluetoothPrint'
 
-function downloadStatementPng({ customerName, phone, periodLabel, orders, payments, totalBilled, totalPaid, totalDue }) {
+function monthlyBalance(account, entries, payments) {
+  const charged = entries
+    .filter((entry) => entry.accountId === account.id && entry.status !== 'Cancelled')
+    .reduce((sum, entry) => sum + entry.amount, 0)
+  const paid = payments
+    .filter((payment) => payment.accountId === account.id)
+    .reduce((sum, payment) => sum + payment.amount, 0)
+  return (account.openingBalance ?? 0) + charged - paid
+}
+
+function downloadStatementPng({ account, from, to, entries, payments, billed, paid, balance }) {
   const width = 680
   const lineHeight = 26
   const rows = [
-    `Account: ${customerName} (${phone})`,
-    `Statement Period: ${periodLabel}`,
+    `Account: ${account.customer} (${account.phone})`,
+    `Statement: ${from || 'Opening'} to ${to || 'Today'}`,
+    `Return location: ${account.returnLocation || '—'}`,
     '--------------------------------------------------',
-    ...orders.map((order) => {
-      const paid = amountPaid(order, payments)
-      const due = order.total - paid
-      return `${order.date} | ${order.receipt} | ${formatMoney(order.total)} | Due ${formatMoney(due)}`
-    }),
+    ...entries.map((entry) => (
+      `${entry.date} | ${entry.category} | ${entry.service} | ${entry.quantity} ${entry.unit} | ${formatMoney(entry.amount)}`
+    )),
     '--------------------------------------------------',
-    `Total Billed: ${formatMoney(totalBilled)}`,
-    `Paid So Far: ${formatMoney(totalPaid)}`,
-    `Total Balance Due: ${formatMoney(totalDue)}`,
+    `Total Billed: ${formatMoney(billed)}`,
+    `Paid: ${formatMoney(paid)}`,
+    `Balance Due: ${formatMoney(balance)}`,
   ]
-
-  const height = 115 + rows.length * lineHeight + 30
   const canvas = document.createElement('canvas')
   canvas.width = width
-  canvas.height = height
+  canvas.height = 110 + rows.length * lineHeight + 30
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-
   ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, width, height)
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = '#0092d7'
-  ctx.fillRect(0, 0, width, 68)
+  ctx.fillRect(0, 0, canvas.width, 68)
   ctx.fillStyle = '#ffffff'
   ctx.font = 'bold 22px system-ui, sans-serif'
   ctx.fillText('LAUNDRY STATION — MONTHLY STATEMENT', 24, 42)
-
   ctx.fillStyle = '#101116'
-  rows.forEach((text, idx) => {
-    const y = 104 + idx * lineHeight
-    ctx.font = text.startsWith('Total Balance Due:') ? 'bold 17px system-ui, sans-serif' : '15px system-ui, sans-serif'
-    ctx.fillText(text, 24, y, width - 48)
+  rows.forEach((text, index) => {
+    ctx.font = text.startsWith('Balance Due:') ? 'bold 17px system-ui, sans-serif' : '15px system-ui, sans-serif'
+    ctx.fillText(text, 24, 104 + index * lineHeight, canvas.width - 48)
   })
-
   canvas.toBlob((blob) => {
     if (!blob) return
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `statement-${phone}-${periodLabel}.png`
+    link.download = `monthly-statement-${account.phone}-${from || 'opening'}-${to || 'today'}.png`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }, 'image/png')
 }
 
-export default function MonthlyBilling({ snapshot, shopId, onChange }) {
+export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOrders }) {
   const today = shopDate()
-  const [month, setMonth] = useState(today.slice(0, 7))
-  const [selectedPhone, setSelectedPhone] = useState('')
-  const [amountInput, setAmountInput] = useState('')
-  const [method, setMethod] = useState('UPI')
-  const [payShop, setPayShop] = useState(shopId || shops[0]?.id || 'mussoorie-road')
+  const [query, setQuery] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [from, setFrom] = useState(today.slice(0, 7) + '-01')
+  const [to, setTo] = useState(today)
+  const [category, setCategory] = useState(serviceCategories.find((item) => item.id !== 'all')?.id ?? '')
+  const [serviceId, setServiceId] = useState('')
+  const [quantity, setQuantity] = useState('1')
+  const [amount, setAmount] = useState('')
+  const [dueDate, setDueDate] = useState(today)
+  const [notes, setNotes] = useState('')
+  const [paymentAmount, setPaymentAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('UPI')
+  const [paymentShop, setPaymentShop] = useState(shopId || shops[0]?.id || 'mussoorie-road')
+  const [editingEntry, setEditingEntry] = useState(null)
+  const [btBusy, setBtBusy] = useState(false)
+  const [btMessage, setBtMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
 
-  const accounts = useMemo(() => {
-    const byPhone = new Map()
-    for (const order of snapshot.orders) {
-      if (order.status === 'Cancelled') continue
-      const paid = amountPaid(order, snapshot.payments)
-      const due = Math.max(0, order.total - paid)
-      const current = byPhone.get(order.phone) ?? {
-        phone: order.phone,
-        name: order.customer,
-        orders: 0,
-        due: 0,
-      }
-      current.name = order.customer
-      current.orders += 1
-      current.due += due
-      byPhone.set(order.phone, current)
-    }
-    return Array.from(byPhone.values()).sort((a, b) => b.due - a.due || b.orders - a.orders)
-  }, [snapshot.orders, snapshot.payments])
+  const accounts = snapshot.monthlyAccounts ?? []
+  const allEntries = snapshot.monthlyEntries ?? []
+  const allPayments = snapshot.monthlyPayments ?? []
+  const queryText = query.trim().toLowerCase()
+  const queryPhone = normalizePhone(query)
+  const matchingAccounts = accounts
+    .filter((account) => !queryText ||
+      account.customer.toLowerCase().includes(queryText) ||
+      (queryPhone && account.phone.includes(queryPhone)))
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
 
-  const activePhone = selectedPhone || accounts[0]?.phone || ''
-  const activeAccount = accounts.find((a) => a.phone === activePhone) ?? null
+  const activeAccount = accounts.find((account) => account.id === selectedId) ?? matchingAccounts[0] ?? null
+  const entries = activeAccount
+    ? allEntries.filter((entry) => entry.accountId === activeAccount.id).sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)))
+    : []
+  const payments = activeAccount
+    ? allPayments.filter((payment) => payment.accountId === activeAccount.id).sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)))
+    : []
+  const periodEntries = entries.filter((entry) => (!from || entry.date >= from) && (!to || entry.date <= to))
+  const periodPayments = payments.filter((payment) => (!from || payment.date >= from) && (!to || payment.date <= to))
+  const totalBilled = periodEntries.filter((entry) => entry.status !== 'Cancelled').reduce((sum, entry) => sum + entry.amount, 0)
+  const totalPaid = periodPayments.reduce((sum, payment) => sum + payment.amount, 0)
+  const accountBalance = activeAccount ? monthlyBalance(activeAccount, allEntries, allPayments) : 0
+  const periodBalance = Math.max(0, totalBilled - totalPaid)
+  const catalog = serviceItems.filter((item) => item.category === category)
+  const chosenService = catalog.find((item) => item.id === serviceId) ?? null
 
-  const statementOrders = useMemo(() => {
-    if (!activePhone) return []
-    return snapshot.orders
-      .filter((order) => order.status !== 'Cancelled' && order.phone === activePhone && (!month || order.date.startsWith(month)))
-      .sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at))
-  }, [snapshot.orders, activePhone, month])
+  function chooseCategory(next) {
+    setCategory(next)
+    const first = serviceItems.find((item) => item.category === next)
+    setServiceId(first?.id ?? '')
+    setAmount(first ? (first.price / 1).toFixed(2) : '')
+  }
 
-  const totalBilled = statementOrders.reduce((sum, o) => sum + o.total, 0)
-  const totalPaid = statementOrders.reduce((sum, o) => sum + amountPaid(o, snapshot.payments), 0)
-  const totalDue = Math.max(0, totalBilled - totalPaid)
+  function chooseService(id) {
+    setServiceId(id)
+    const item = catalog.find((candidate) => candidate.id === id)
+    setAmount(item ? item.price.toFixed(2) : '')
+  }
 
-  const unpaidOrders = useMemo(
-    () => statementOrders.filter((o) => o.total - amountPaid(o, snapshot.payments) > 0),
-    [statementOrders, snapshot.payments],
-  )
-
-  const periodLabel = month || 'All-Months'
-  const statementMessage = activeAccount
-    ? [
-        `Laundry Station ${sampleMode ? 'Sample ' : ''}Monthly Statement (${periodLabel})`,
-        `Account: ${activeAccount.name}`,
-        ...statementOrders.map((o) => {
-          const due = o.total - amountPaid(o, snapshot.payments)
-          return `${o.date} · ${o.receipt} · ${formatMoney(o.total)} (Due ${formatMoney(due)})`
-        }),
-        `Total Billed: ${formatMoney(totalBilled)} | Paid: ${formatMoney(totalPaid)} | Balance Due: ${formatMoney(totalDue)}`,
-      ].join('\n')
-    : ''
-
-  async function settleAccount(event) {
+  async function createAccount(event) {
     event.preventDefault()
-    if (!activeAccount || unpaidOrders.length === 0) return
-    const targetPaise = toPaise(amountInput)
-    if (!Number.isSafeInteger(targetPaise) || targetPaise <= 0 || targetPaise > totalDue) {
-      setError(`Enter an amount between ₹0.01 and ${formatMoney(totalDue)}.`)
+    const form = new FormData(event.currentTarget)
+    const phone = normalizePhone(form.get('phone'))
+    const existing = accounts.find((account) => account.phone === phone)
+    if (existing && !window.confirm(
+      `${existing.customer} already uses ${existing.phone}. Open that account instead of creating another?`,
+    )) {
       return
     }
-    if (!method.trim()) {
-      setError('Enter a payment method.')
+    if (existing) {
+      setSelectedId(existing.id)
+      setCreating(false)
+      setStatus('Existing monthly account selected.')
       return
     }
     setBusy(true)
     setError('')
     setStatus('')
-    let remaining = targetPaise
-    let settledCount = 0
-
     try {
-      for (const order of unpaidOrders) {
-        if (remaining <= 0) break
-        const orderDue = order.total - amountPaid(order, snapshot.payments)
-        if (orderDue <= 0) continue
-        const payPaise = Math.min(remaining, orderDue)
-        await dataApi('recordPayment', {
-          operationId: crypto.randomUUID(),
-          orderId: order.id,
-          amount: (payPaise / 100).toFixed(2),
-          method: method.trim(),
-          shop: payShop,
-        })
-        remaining -= payPaise
-        settledCount += 1
-      }
-      setAmountInput('')
-      setStatus(`Settled ${formatMoney(targetPaise)} across ${settledCount} ${settledCount === 1 ? 'order' : 'orders'}.`)
-      onChange()
+      const result = await dataApi('createMonthlyAccount', {
+        operationId: crypto.randomUUID(),
+        customer: form.get('customer'),
+        phone: normalizePhone(form.get('phone')),
+        returnLocation: form.get('returnLocation'),
+      })
+      setCreating(false)
+      setSelectedId(result.id)
+      setStatus('Monthly account created.')
+      await onChange()
     } catch (failure) {
       setError(failure.message)
-      onChange()
     } finally {
       setBusy(false)
     }
   }
 
+  async function addEntry(event) {
+    event.preventDefault()
+    if (!activeAccount) return
+    const item = chosenService
+    if (!item) {
+      setError('Choose a garment or service.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      await dataApi('addMonthlyEntry', {
+        operationId: crypto.randomUUID(),
+        accountId: activeAccount.id,
+        date: today,
+        dueDate,
+        shop: shopId || shops[0]?.id,
+        category: serviceCategories.find((entry) => entry.id === category)?.label ?? category,
+        service: item.name,
+        quantity,
+        unit: item.unit === 'Kg' ? 'kg' : 'item',
+        amount,
+        notes,
+      })
+      setNotes('')
+      setStatus('Visit added to the monthly account.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function recordPayment(event) {
+    event.preventDefault()
+    if (!activeAccount) return
+    const target = toPaise(paymentAmount)
+    if (!Number.isSafeInteger(target) || target <= 0 || target > accountBalance) {
+      setError(`Enter an amount between ₹0.01 and ${formatMoney(accountBalance)}.`)
+      return
+    }
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      await dataApi('recordMonthlyPayment', {
+        operationId: crypto.randomUUID(),
+        accountId: activeAccount.id,
+        date: today,
+        amount: (target / 100).toFixed(2),
+        method: paymentMethod,
+        shop: paymentShop,
+      })
+      setPaymentAmount('')
+      setStatus('Monthly payment recorded.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function setAccountActive(active) {
+    if (!activeAccount || !canManageOrders) return
+    setBusy(true)
+    setError('')
+    try {
+      await dataApi('setMonthlyAccountActive', {
+        operationId: crypto.randomUUID(),
+        accountId: activeAccount.id,
+        active,
+      })
+      setStatus(active ? 'Monthly account continued.' : 'Monthly account archived.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function editEntry(event) {
+    event.preventDefault()
+    if (!editingEntry) return
+    const form = new FormData(event.currentTarget)
+    const quantityValue = String(form.get('quantity')).trim()
+    const quantityPattern = editingEntry.unit === 'kg'
+      ? /^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/
+      : /^\d+$/
+    if (!quantityPattern.test(quantityValue) || Number(quantityValue) <= 0) {
+      setError('Enter a valid quantity or weight.')
+      return
+    }
+    if (form.get('dueDate') && form.get('dueDate') < editingEntry.date) {
+      setError('The due date cannot be before the visit date.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      await dataApi('editMonthlyEntry', {
+        operationId: crypto.randomUUID(),
+        entryId: editingEntry.id,
+        expectedVersion: editingEntry.version ?? 0,
+        category: form.get('category'),
+        service: form.get('service'),
+        quantity: form.get('quantity'),
+        unit: editingEntry.unit,
+        amount: form.get('amount'),
+        dueDate: form.get('dueDate'),
+        notes: form.get('notes'),
+      })
+      setEditingEntry(null)
+      setStatus('Monthly visit corrected.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteEntry(entry) {
+    if (!canManageOrders || !window.confirm(`Delete this ${formatMoney(entry.amount)} visit from ${entry.date}?`)) return
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      await dataApi('deleteMonthlyEntry', {
+        operationId: crypto.randomUUID(),
+        entryId: entry.id,
+        expectedVersion: entry.version ?? 0,
+      })
+      setEditingEntry(null)
+      setStatus('Monthly visit deleted.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const statementMessage = activeAccount
+    ? [
+        `Laundry Station ${sampleMode ? 'Sample ' : ''}Monthly Statement`,
+        `Account: ${activeAccount.customer} (${activeAccount.phone})`,
+        `Period: ${from || 'Opening'} to ${to || 'Today'}`,
+        ...periodEntries.map((entry) => (
+          `${entry.date} · ${entry.category} · ${entry.service} · ${entry.quantity} ${entry.unit} · ${formatMoney(entry.amount)}`
+        )),
+        `Total Billed: ${formatMoney(totalBilled)} | Paid: ${formatMoney(totalPaid)} | Balance Due: ${formatMoney(accountBalance)}`,
+      ].join('\n')
+    : ''
+
+  async function printStatementBluetooth(forceSelect = false) {
+    if (!activeAccount) return
+    setBtBusy(true)
+    setBtMessage('')
+    try {
+      await printMonthlyStatementOverBluetooth(
+        activeAccount,
+        periodEntries,
+        periodPayments,
+        from,
+        to,
+        totalPaid,
+        accountBalance,
+        { forceSelect },
+      )
+      setBtMessage('Sent monthly statement to COM15/Bluetooth printer.')
+    } catch (failure) {
+      if (failure?.name !== 'NotFoundError') setBtMessage(failure?.message || 'Bluetooth print failed.')
+    } finally {
+      setBtBusy(false)
+    }
+  }
+
+  function printVisit(entry) {
+    const printWindow = window.open('', '_blank', 'width=800,height=700')
+    if (!printWindow) {
+      setError('Allow popups to print the visit slip.')
+      return
+    }
+    printWindow.document.write(`
+      <html><head><title>Visit ${entry.date}</title>
+      <style>body{font-family:Arial,sans-serif;padding:24px}h1{color:#0092d7}dl{display:grid;grid-template-columns:150px 1fr}.total{font-size:20px;font-weight:bold}</style>
+      </head><body>
+      <h1>LAUNDRY STATION - VISIT SLIP</h1>
+      <p><strong>${activeAccount.customer}</strong> (${activeAccount.phone})</p>
+      <p>Return location: ${activeAccount.returnLocation || '-'}</p>
+      <dl><dt>Date</dt><dd>${entry.date}</dd><dt>Category</dt><dd>${entry.category}</dd>
+      <dt>Garment / service</dt><dd>${entry.service}</dd><dt>Quantity</dt><dd>${entry.quantity} ${entry.unit}</dd>
+      <dt>Due date</dt><dd>${entry.dueDate || '-'}</dd><dt>Notes</dt><dd>${entry.notes || '-'}</dd></dl>
+      <p class="total">Visit amount: ${formatMoney(entry.amount)}</p>
+      <p class="total">Current balance: ${formatMoney(accountBalance)}</p>
+      </body></html>`)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
+  }
+
   return (
     <section className="counter-section">
-      <h2>Monthly billing (PG, Hostel &amp; Hotel accounts)</h2>
-      {accounts.length === 0 ? (
-        <p>No customer orders yet. Create an order first to view monthly statements.</p>
-      ) : (
+      <h2>Monthly billing accounts</h2>
+      <div className="counter-bar">
+        <button type="button" className="secondary-button" onClick={() => setCreating(!creating)}>
+          {creating ? 'Cancel new account' : 'New monthly account'}
+        </button>
+      </div>
+
+      {creating && (
+        <form className="card order-form detail-form" onSubmit={createAccount}>
+          <h3>New monthly account</h3>
+          <fieldset disabled={busy} className="entry-fields form-grid">
+            <label>Name<input name="customer" required maxLength={100} /></label>
+            <label>Phone number<input name="phone" inputMode="numeric" required pattern="[0-9]{10}" /></label>
+            <label className="full-width">Return location<input name="returnLocation" maxLength={200} /></label>
+          </fieldset>
+          <button className="button" type="submit" disabled={busy}>Create account</button>
+        </form>
+      )}
+
+      <div className="form-grid order-form">
+        <label>
+          Find monthly account
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search recent accounts by name or phone" />
+        </label>
+      </div>
+
+      {matchingAccounts.length > 0 && (
+        <div className="counter-bar" style={{ alignItems: 'stretch', flexWrap: 'wrap' }}>
+          {matchingAccounts.slice(0, 8).map((account) => (
+            <button type="button" key={account.id} className="secondary-button"
+              aria-pressed={activeAccount?.id === account.id}
+              onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
+              {account.customer} · {account.phone}
+              {!account.active && ' · Archived'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!activeAccount && !creating && <p>No monthly account selected.</p>}
+
+      {activeAccount && (
         <>
+          <div className="card">
+            <h3>{activeAccount.customer}</h3>
+            <p>{activeAccount.phone} · Return location: {activeAccount.returnLocation || '—'} · {activeAccount.active ? 'Active' : 'Archived'}</p>
+          </div>
+
+          {activeAccount.active && (
+            <form className="card order-form detail-form" onSubmit={addEntry}>
+              <h3>Add repeat visit</h3>
+              <fieldset disabled={busy} className="entry-fields form-grid">
+                <label>Category
+                  <select value={category} onChange={(event) => chooseCategory(event.target.value)}>
+                    {serviceCategories.filter((item) => item.id !== 'all').map((item) => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>Garment / service
+                  <select value={serviceId} onChange={(event) => chooseService(event.target.value)} required>
+                    <option value="">Choose service</option>
+                    {catalog.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.priceLabel}</option>)}
+                  </select>
+                </label>
+                <label>Quantity / weight
+                  <input type="number" min={chosenService?.unit === 'Kg' ? '0.001' : '1'}
+                    step={chosenService?.unit === 'Kg' ? '0.001' : '1'} value={quantity}
+                    onChange={(event) => setQuantity(event.target.value)} required />
+                </label>
+                <label>Amount (₹)
+                  <input type="number" min="0.01" step="0.01" value={amount}
+                    onChange={(event) => setAmount(event.target.value)} required />
+                </label>
+                <label>Due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+                <label className="full-width">Notes<input value={notes} maxLength={500}
+                  onChange={(event) => setNotes(event.target.value)} /></label>
+              </fieldset>
+              <button className="button" type="submit" disabled={busy}>Save visit</button>
+            </form>
+          )}
+
           <div className="form-grid order-form">
-            <label>
-              Account / Customer
-              <select value={activePhone} onChange={(e) => { setSelectedPhone(e.target.value); setStatus(''); setError('') }}>
-                {accounts.map((acc) => (
-                  <option key={acc.phone} value={acc.phone}>
-                    {acc.name} ({acc.phone}) · {acc.orders} orders · Due {formatMoney(acc.due)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Month (leave blank for all months)
-              <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-            </label>
+            <label>Statement from<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+            <label>Statement to<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
           </div>
 
           <dl className="summary-grid">
-            <div className="card"><dt>Orders in period</dt><dd>{statementOrders.length}</dd></div>
-            <div className="card"><dt>Total billed</dt><dd>{formatMoney(totalBilled)}</dd></div>
-            <div className="card"><dt>Already paid</dt><dd>{formatMoney(totalPaid)}</dd></div>
-            <div className="card summary-card-highlight"><dt>Monthly balance due</dt><dd>{formatMoney(totalDue)}</dd></div>
+            <div className="card"><dt>Visits in period</dt><dd>{periodEntries.length}</dd></div>
+            <div className="card"><dt>Billed in period</dt><dd>{formatMoney(totalBilled)}</dd></div>
+            <div className="card"><dt>Paid in period</dt><dd>{formatMoney(totalPaid)}</dd></div>
+            <div className="card summary-card-highlight"><dt>Current account balance</dt><dd>{formatMoney(accountBalance)}</dd></div>
           </dl>
 
-          {statementOrders.length > 0 && activeAccount && (
-            <>
+          <div className="counter-bar">
+            <button type="button" className="secondary-button" onClick={() => downloadStatementPng({
+              account: activeAccount, from, to, entries: periodEntries,
+              payments: periodPayments, billed: totalBilled, paid: totalPaid, balance: accountBalance,
+            })}>Download statement (PNG)</button>
+            <button type="button" className="secondary-button" onClick={() => window.print()}>Print statement</button>
+            <a className="secondary-button" target="_blank" rel="noreferrer"
+              href={`https://wa.me/91${activeAccount.phone}?text=${encodeURIComponent(statementMessage)}`}>
+              Open WhatsApp statement draft
+            </a>
+            <button type="button" className="secondary-button" disabled={btBusy}
+              onClick={() => printStatementBluetooth(false)}>
+              {btBusy ? 'Printing COM15…' : 'Bluetooth print statement (COM15)'}
+            </button>
+            <button type="button" className="secondary-button" disabled={btBusy}
+              onClick={() => printStatementBluetooth(true)}>Select BT port</button>
+          </div>
+          {btMessage && <p role="status">{btMessage}</p>}
+
+          <div className="card" style={{ marginBottom: '1rem' }}>
+            <h3>Visit history</h3>
+            {entries.length === 0 ? <p>No visits yet.</p> : (
+              <ul className="repeat-list">
+                {entries.map((entry) => (
+                  <li key={entry.id}>
+                    <span>{entry.date} · <strong>{entry.service}</strong> · {entry.category}</span>
+                    <span>{entry.quantity} {entry.unit} · {formatMoney(entry.amount)} · {entry.status}{entry.dueDate ? ` · Due ${entry.dueDate}` : ''}</span>
+                    {canManageOrders && (
+                      <span className="counter-bar" style={{ margin: '0.25rem 0 0' }}>
+                        <button type="button" className="secondary-button" disabled={busy}
+                          onClick={() => setEditingEntry(entry)}>Edit visit</button>
+                        <button type="button" className="secondary-button" disabled={busy}
+                          onClick={() => deleteEntry(entry)}>Delete visit</button>
+                      </span>
+                    )}
+                    <span className="counter-bar" style={{ margin: '0.25rem 0 0' }}>
+                      <button type="button" className="secondary-button" onClick={() => printVisit(entry)}>Print visit slip</button>
+                      <a className="secondary-button" target="_blank" rel="noreferrer"
+                        href={`https://wa.me/91${activeAccount.phone}?text=${encodeURIComponent([
+                          `Laundry Station visit slip`,
+                          `Customer: ${activeAccount.customer} (${activeAccount.phone})`,
+                          `Date: ${entry.date}`,
+                          `Service: ${entry.category} / ${entry.service}`,
+                          `Quantity: ${entry.quantity} ${entry.unit}`,
+                          `Amount: ${formatMoney(entry.amount)}`,
+                          `Due: ${entry.dueDate || '-'}`,
+                          `Current balance: ${formatMoney(accountBalance)}`,
+                        ].join('\n'))}`}>WhatsApp visit draft</a>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {editingEntry && canManageOrders && (
+            <form className="card order-form detail-form" onSubmit={editEntry}>
+              <h3>Correct visit from {editingEntry.date}</h3>
+              <fieldset disabled={busy} className="entry-fields form-grid">
+                <label>Category<input name="category" defaultValue={editingEntry.category} required maxLength={80} /></label>
+                <label>Garment / service<input name="service" defaultValue={editingEntry.service} required maxLength={120} /></label>
+                <label>Quantity / weight<input name="quantity" defaultValue={editingEntry.quantity} required /></label>
+                <label>Amount (₹)<input name="amount" type="number" min="0.01" step="0.01"
+                  defaultValue={(editingEntry.amount / 100).toFixed(2)} required /></label>
+                <label>Due date<input name="dueDate" type="date" defaultValue={editingEntry.dueDate ?? ''} /></label>
+                <label className="full-width">Notes<input name="notes" defaultValue={editingEntry.notes ?? ''} maxLength={500} /></label>
+              </fieldset>
               <div className="counter-bar">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => downloadStatementPng({
-                    customerName: activeAccount.name,
-                    phone: activeAccount.phone,
-                    periodLabel,
-                    orders: statementOrders,
-                    payments: snapshot.payments,
-                    totalBilled,
-                    totalPaid,
-                    totalDue,
-                  })}
-                >
-                  Download statement (PNG)
+                <button type="button" className="secondary-button" onClick={() => setEditingEntry(null)}>Cancel correction</button>
+                <button type="submit" className="button" disabled={busy}>Save correction</button>
+              </div>
+            </form>
+          )}
+
+          <div className="card" style={{ marginBottom: '1rem' }}>
+            <h3>Payment history</h3>
+            {payments.length === 0 ? <p>No payments yet.</p> : (
+              <ul className="repeat-list">
+                {payments.map((payment) => (
+                  <li key={payment.id}>
+                    <span>{payment.date} · {payment.method} · {shopName(payment.shop)}</span>
+                    <strong>{formatMoney(payment.amount)}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {accountBalance > 0 && activeAccount.active && (
+            <form className="card order-form detail-form" onSubmit={recordPayment}>
+              <h3>Record payment</h3>
+              <fieldset disabled={busy} className="entry-fields form-grid">
+                <label>Amount received (₹)<input type="number" min="0.01" max={(accountBalance / 100).toFixed(2)}
+                  step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} required /></label>
+                <label>Payment method<select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>
+                  {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+                </select></label>
+                <label>Received at<select value={paymentShop} onChange={(event) => setPaymentShop(event.target.value)}>
+                  {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+                </select></label>
+              </fieldset>
+              <div className="counter-bar">
+                <button type="button" className="secondary-button" onClick={() => setPaymentAmount((accountBalance / 100).toFixed(2))}>
+                  Fill full balance
                 </button>
-                <a
-                  className="secondary-button"
-                  href={`https://wa.me/91${activeAccount.phone}?text=${encodeURIComponent(statementMessage)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open WhatsApp statement draft
-                </a>
+                <button type="submit" className="button" disabled={busy}>Record payment</button>
               </div>
+            </form>
+          )}
 
-              <div className="card" style={{ marginBottom: '1rem' }}>
-                <h3>Statement orders</h3>
-                <ul className="repeat-list">
-                  {statementOrders.map((order) => {
-                    const paid = amountPaid(order, snapshot.payments)
-                    const due = order.total - paid
-                    return (
-                      <li key={order.id}>
-                        <span>{order.date} · <strong>{order.receipt}</strong> · {shopName(order.shop)} · {order.status}</span>
-                        <span>Total {formatMoney(order.total)} · Due <strong>{formatMoney(due)}</strong></span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-
-              {totalDue > 0 && (
-                <form className="card order-form detail-form" onSubmit={settleAccount}>
-                  <h3>Record monthly lump-sum settlement</h3>
-                  <fieldset disabled={busy} className="entry-fields form-grid">
-                    <label>
-                      Amount received (₹)
-                      <input
-                        type="number"
-                        min="0.01"
-                        max={(totalDue / 100).toFixed(2)}
-                        step="0.01"
-                        placeholder={(totalDue / 100).toFixed(2)}
-                        value={amountInput}
-                        onChange={(e) => setAmountInput(e.target.value)}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Payment method
-                      <select value={method} onChange={(e) => setMethod(e.target.value)} required>
-                        {paymentMethods.map((option) => <option key={option}>{option}</option>)}
-                      </select>
-                    </label>
-                    <label>
-                      Received at shop
-                      <select value={payShop} onChange={(e) => setPayShop(e.target.value)}>
-                        {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
-                    </label>
-                  </fieldset>
-                  <div className="counter-bar" style={{ marginBottom: 0 }}>
-                    <button type="button" className="secondary-button" disabled={busy} onClick={() => setAmountInput((totalDue / 100).toFixed(2))}>
-                      Fill full due ({formatMoney(totalDue)})
-                    </button>
-                    <button type="submit" className="button" disabled={busy}>
-                      {busy ? 'Settling…' : 'Settle unpaid orders'}
-                    </button>
-                  </div>
-                  {status && <p role="status" style={{ marginTop: '0.75rem', fontWeight: 700, color: '#166534' }}>{status}</p>}
-                  {error && <p className="order-error" role="alert">{error}</p>}
-                </form>
-              )}
-            </>
+          {canManageOrders && (
+            <div className="counter-bar">
+              <button type="button" className="secondary-button" disabled={busy}
+                onClick={() => setAccountActive(!activeAccount.active)}>
+                {activeAccount.active ? 'Archive account for now' : 'Continue account next month'}
+              </button>
+            </div>
           )}
         </>
       )}
+
+      {status && <p role="status" style={{ color: '#166534', fontWeight: 700 }}>{status}</p>}
+      {error && <p className="order-error" role="alert">{error}</p>}
     </section>
   )
 }

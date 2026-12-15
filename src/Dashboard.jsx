@@ -164,7 +164,7 @@ function Counter({ actor, canCancel, canManageOrders, signOut }) {
         <Orders snapshot={snapshot} selectedId={selectedOrder} setSelectedId={setSelectedOrder} canCancel={canCancel}
           canManageOrders={canManageOrders} onChange={refresh} onRepeatOrder={startRepeatOrder} />
       )}
-      {snapshot && tab === 'monthly' && <MonthlyBilling snapshot={snapshot} shopId={shopId} onChange={refresh} />}
+      {snapshot && tab === 'monthly' && <MonthlyBilling snapshot={snapshot} shopId={shopId} onChange={refresh} canManageOrders={canManageOrders} />}
       {snapshot && tab === 'finance' && <Finance snapshot={snapshot} shopId={shopId} onChange={refresh} />}
       {snapshot && tab === 'requests' && (
         <section className="counter-section">

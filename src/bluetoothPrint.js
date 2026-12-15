@@ -202,6 +202,51 @@ export function buildEscPosReceipt(order, paid, phoneLabel = '', { logoBytes = n
   return new Uint8Array(out)
 }
 
+export function buildEscPosMonthlyStatement(account, entries, payments, from, to, paid, balance, { logoBytes = null } = {}) {
+  const width = FONT_A_WIDTH
+  const out = []
+  const pushBytes = (arr) => {
+    for (let i = 0; i < arr.length; i++) out.push(arr[i])
+  }
+  const pushLine = (text = '') => pushBytes(encodeAscii(text + '\n'))
+
+  pushBytes(CMD.init)
+  pushBytes(CMD.lineSpacingTight)
+  pushBytes(CMD.fontA)
+  pushBytes(CMD.boldOn)
+  pushBytes(CMD.alignCenter)
+  if (logoBytes?.length) {
+    pushBytes(logoBytes)
+    pushLine('')
+  }
+  pushBytes(CMD.doubleOn)
+  pushLine('LAUNDRY STATION')
+  pushLine('MONTHLY STATEMENT')
+  pushBytes(CMD.normalSize)
+  pushBytes(CMD.boldOff)
+  pushBytes(CMD.alignLeft)
+  pushLine('='.repeat(width))
+  pushLine(`Account: ${account.customer}`)
+  pushLine(`Phone: ${account.phone}`)
+  pushLine(`Location: ${account.returnLocation || '-'}`)
+  pushLine(`Period: ${from || 'Opening'} to ${to || 'Today'}`)
+  pushLine('-'.repeat(width))
+  for (const entry of entries) {
+    for (const line of wrapText(`${entry.category} / ${entry.service}`, width)) pushLine(line)
+    pushLine(twoCol(`${entry.date} | ${entry.quantity} ${entry.unit}`, asciiMoney(entry.amount), width))
+  }
+  pushLine('-'.repeat(width))
+  pushLine(twoCol('TOTAL PAID', asciiMoney(paid), width))
+  pushLine(twoCol('BALANCE DUE', asciiMoney(balance), width))
+  pushLine('='.repeat(width))
+  pushBytes(CMD.alignCenter)
+  pushLine('Thank you!')
+  pushLine('')
+  pushLine('')
+  pushBytes(CMD.partialCut)
+  return new Uint8Array(out)
+}
+
 /**
  * Sends an order slip directly to a Bluetooth serial printer (e.g. COM15) via Web Serial API.
  */
@@ -209,22 +254,42 @@ export async function printReceiptOverBluetooth(order, paid, phoneLabel = '', { 
   if (typeof navigator === 'undefined' || !('serial' in navigator)) {
     throw new Error('Web Serial is not supported in this browser. Open the dashboard in Chrome or Edge.')
   }
-
   let port = null
   if (!forceSelect) {
     const granted = await navigator.serial.getPorts()
     if (granted.length > 0) port = granted[0]
   }
-  if (!port) {
-    port = await navigator.serial.requestPort()
-  }
-
+  if (!port) port = await navigator.serial.requestPort()
   const logoBytes = await loadLogoRasterBytes('/laundry-emblem-print.png')
   const payload = buildEscPosReceipt(order, paid, phoneLabel, { logoBytes })
-  if (!port.writable) {
-    await port.open({ baudRate: 115200 })
+  if (!port.writable) await port.open({ baudRate: 115200 })
+  const writer = port.writable.getWriter()
+  try {
+    for (let offset = 0; offset < payload.length; offset += CHUNK_SIZE) {
+      await writer.write(payload.slice(offset, offset + CHUNK_SIZE))
+      if (offset + CHUNK_SIZE < payload.length) {
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS))
+      }
+    }
+  } finally {
+    writer.releaseLock()
+    await port.close()
   }
+}
 
+export async function printMonthlyStatementOverBluetooth(account, entries, payments, from, to, paid, balance, { forceSelect = false } = {}) {
+  if (typeof navigator === 'undefined' || !('serial' in navigator)) {
+    throw new Error('Web Serial is not supported in this browser. Open the dashboard in Chrome or Edge.')
+  }
+  let port = null
+  if (!forceSelect) {
+    const granted = await navigator.serial.getPorts()
+    if (granted.length > 0) port = granted[0]
+  }
+  if (!port) port = await navigator.serial.requestPort()
+  const logoBytes = await loadLogoRasterBytes('/laundry-emblem-print.png')
+  const payload = buildEscPosMonthlyStatement(account, entries, payments, from, to, paid, balance, { logoBytes })
+  if (!port.writable) await port.open({ baudRate: 115200 })
   const writer = port.writable.getWriter()
   try {
     for (let offset = 0; offset < payload.length; offset += CHUNK_SIZE) {

@@ -80,6 +80,9 @@ export function createSampleStore() {
   const payments = []
   const expenses = []
   const requests = []
+  const monthlyAccounts = []
+  const monthlyEntries = []
+  const monthlyPayments = []
   const operations = new Map()
   let nextReceipt = 1
 
@@ -190,13 +193,121 @@ export function createSampleStore() {
     return record
   }
 
-  const actions = { createOrder, editOrder, changeStatus, deleteOrder, recordPayment, recordExpense }
+  function createMonthlyAccount(input, actor, at) {
+    const customer = field(input.customer, 100, 'a customer name')
+    const phone = phoneNumber(input.phone)
+    requireValue(!monthlyAccounts.some((account) => account.phone === phone), 'This phone already has a monthly account.')
+    const account = {
+      id: randomUUID(), customer, phone,
+      returnLocation: field(input.returnLocation ?? '', 200, 'return location', false),
+      active: true, openingBalance: 0, actorId: 'demo-owner', actor, createdAt: at, updatedAt: at,
+      history: [{ action: 'Created', actor, at }],
+    }
+    monthlyAccounts.push(account)
+    return { id: account.id }
+  }
+
+  function addMonthlyEntry(input, actor, at) {
+    const account = monthlyAccounts.find((item) => item.id === input.accountId && item.active)
+    requireValue(account, 'Choose an active monthly account.')
+    const date = dateField(input.date, 'a visit date')
+    requireValue(date <= shopDate(new Date(at)), 'A visit date cannot be in the future.')
+    const dueDate = input.dueDate ? dateField(input.dueDate, 'a due date') : ''
+    requireValue(!dueDate || dueDate >= date, 'The due date cannot be before the visit date.')
+    const unit = input.unit
+    requireValue(unit === 'item' || unit === 'kg', 'Choose a billing unit.')
+    const quantity = input.quantity
+    const pattern = unit === 'kg' ? /^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/ : /^\d+$/
+    requireValue(typeof quantity === 'string' && pattern.test(quantity) && Number(quantity) > 0, 'Enter a valid quantity or weight.')
+    const entry = {
+      id: randomUUID(), accountId: account.id, date, dueDate: dueDate || null,
+      shop: shopId(input.shop), category: field(input.category, 80, 'a category'),
+      service: field(input.service, 120, 'a garment or service'), quantity, unit,
+      amount: money(input.amount), status: 'Received',
+      notes: field(input.notes ?? '', 500, 'notes', false),
+      actorId: 'demo-staff', actor, at, version: 0,
+    }
+    monthlyEntries.push(entry)
+    account.updatedAt = at
+    return { id: entry.id }
+  }
+
+  function editMonthlyEntry(input, actor, at) {
+    requireValue(actor === 'Demo Owner', 'Only the owner can edit monthly entries.')
+    const entry = monthlyEntries.find((item) => item.id === input.entryId)
+    requireValue(entry && entry.version === (input.expectedVersion ?? 0), 'The entry has changed. Refresh and try again.')
+    entry.category = field(input.category, 80, 'a category')
+    entry.service = field(input.service, 120, 'a garment or service')
+    requireValue(input.unit === 'item' || input.unit === 'kg', 'Choose a billing unit.')
+    const pattern = input.unit === 'kg' ? /^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/ : /^\d+$/
+    requireValue(typeof input.quantity === 'string' && pattern.test(input.quantity) && Number(input.quantity) > 0, 'Enter a valid quantity or weight.')
+    entry.quantity = input.quantity
+    entry.unit = input.unit
+    entry.amount = money(input.amount)
+    entry.dueDate = input.dueDate ? dateField(input.dueDate, 'a due date') : null
+    entry.notes = field(input.notes ?? '', 500, 'notes', false)
+    entry.version += 1
+    entry.actor = actor
+    entry.at = at
+    return { id: entry.id }
+  }
+
+  function deleteMonthlyEntry(input, actor, at) {
+    requireValue(actor === 'Demo Owner', 'Only the owner can delete monthly entries.')
+    const entry = monthlyEntries.find((item) => item.id === input.entryId)
+    requireValue(entry && entry.version === (input.expectedVersion ?? 0), 'The entry has changed. Refresh and try again.')
+    monthlyEntries.splice(monthlyEntries.indexOf(entry), 1)
+    return { id: entry.id }
+  }
+
+  function recordMonthlyPayment(input, actor, at) {
+    const account = monthlyAccounts.find((item) => item.id === input.accountId && item.active)
+    requireValue(account, 'Choose an active monthly account.')
+    const charged = monthlyEntries
+      .filter((entry) => entry.accountId === account.id && entry.status !== 'Cancelled')
+      .reduce((sum, entry) => sum + entry.amount, 0)
+    const paid = monthlyPayments
+      .filter((payment) => payment.accountId === account.id)
+      .reduce((sum, payment) => sum + payment.amount, 0)
+    const amount = money(input.amount)
+    requireValue(amount <= account.openingBalance + charged - paid, 'Check the payment amount against the account balance.')
+    const date = dateField(input.date, 'a payment date')
+    requireValue(date <= shopDate(new Date(at)), 'A payment date cannot be in the future.')
+    const payment = {
+      id: randomUUID(), accountId: account.id, amount, date,
+      shop: shopId(input.shop), method: field(input.method, 60, 'a payment method'),
+      actorId: 'demo-staff', actor, at,
+    }
+    monthlyPayments.push(payment)
+    account.updatedAt = at
+    return { id: payment.id }
+  }
+
+  function setMonthlyAccountActive(input, actor, at) {
+    requireValue(actor === 'Demo Owner', 'Only the owner can archive monthly accounts.')
+    const account = monthlyAccounts.find((item) => item.id === input.accountId)
+    requireValue(account, 'Monthly account not found.')
+    requireValue(typeof input.active === 'boolean', 'Choose active or archived.')
+    account.active = input.active
+    account.updatedAt = at
+    account.history.push({ action: input.active ? 'Continued' : 'Archived', actor, at })
+    return { id: account.id }
+  }
+
+  const actions = {
+    createOrder, editOrder, changeStatus, deleteOrder, recordPayment, recordExpense,
+    createMonthlyAccount, addMonthlyEntry, editMonthlyEntry, deleteMonthlyEntry,
+    recordMonthlyPayment, setMonthlyAccountActive,
+  }
 
   return {
     snapshot() {
       const customers = new Map(demoCustomers.map((customer) => [customer.phone, customer]))
       for (const order of orders) customers.set(order.phone, { phone: order.phone, name: order.customer })
-      return { orders, payments, expenses, requests, customers: [...customers.values()] }
+      return {
+        orders, payments, expenses, requests, customers: [...customers.values()],
+        monthlyAccounts, monthlyEntries, monthlyPayments,
+      }
     },
 
     run(action, input, actor) {
