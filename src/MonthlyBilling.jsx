@@ -616,6 +616,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
   const [quickItemId, setQuickItemId] = useState(serviceItems[0]?.id ?? '')
   const [draftLines, setDraftLines] = useState([])
   const [profileLines, setProfileLines] = useState([])
+  const [partialPaymentAmount, setPartialPaymentAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -660,6 +661,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
         category: item.category,
         unit: item.unit === 'Kg' ? 'kg' : 'item',
         quantity: '1',
+        basePrice: item.price,
         amount: item.price.toFixed(2),
       },
     ])
@@ -751,9 +753,18 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
     }
   }
 
-  async function squareOff() {
+  async function squareOff(partial = false) {
     if (!activeAccount || balance <= 0) return
-    if (!window.confirm(`Mark ${formatMoney(balance)} paid and square off ${activeAccount.customer}?`)) return
+    const target = partial ? toPaise(partialPaymentAmount) : balance
+    if (!Number.isSafeInteger(target) || target <= 0 || target > balance) {
+      setError(partial
+        ? `Enter an amount between ₹0.01 and ${formatMoney(balance)}.`
+        : 'The account balance could not be recorded.')
+      return
+    }
+    if (!window.confirm(partial
+      ? `Record ${formatMoney(target)} as paid for ${activeAccount.customer}?`
+      : `Mark ${formatMoney(balance)} paid and square off ${activeAccount.customer}?`)) return
     setBusy(true)
     setError('')
     setStatus('')
@@ -762,11 +773,14 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
         operationId: crypto.randomUUID(),
         accountId: activeAccount.id,
         date: today,
-        amount: (balance / 100).toFixed(2),
+        amount: (target / 100).toFixed(2),
         method: 'Cash',
         shop: selectedShop,
       })
-      setStatus('Balance squared off. Later visits will start a fresh balance.')
+      setPartialPaymentAmount('')
+      setStatus(partial
+        ? 'Partial payment recorded.'
+        : 'Balance squared off. Later visits will start a fresh balance.')
       await onChange()
     } catch (failure) {
       setError(failure.message)
@@ -776,7 +790,17 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
   }
 
   function updateLine(setTarget, target, key, field, value) {
-    setTarget(target.map((line) => line.key === key ? { ...line, [field]: value } : line))
+    setTarget(target.map((line) => {
+      if (line.key !== key) return line
+      if (field === 'quantity') {
+        const quantity = Number(value)
+        const recalculated = Number.isFinite(quantity) && quantity > 0
+          ? (Number(line.basePrice) * quantity).toFixed(2)
+          : line.amount
+        return { ...line, quantity: value, amount: recalculated }
+      }
+      return { ...line, [field]: value }
+    }))
   }
 
   function removeLine(setTarget, target, key) {
@@ -788,7 +812,9 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
       <div className="card" key={line.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) 1fr 1fr auto', gap: '0.75rem', alignItems: 'end' }}>
         <strong>{line.name}</strong>
         <label>Quantity / weight
-          <input value={line.quantity} onChange={(event) => updateLine(setTarget, target, line.key, 'quantity', event.target.value)} />
+          <input type="number" min={line.unit === 'kg' ? '0.001' : '1'}
+            step={line.unit === 'kg' ? '0.001' : '1'} value={line.quantity}
+            onChange={(event) => updateLine(setTarget, target, line.key, 'quantity', event.target.value)} />
         </label>
         <label>Amount (₹)
           <input type="number" min="0.01" step="0.01" value={line.amount}
@@ -797,6 +823,55 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
         <button type="button" className="secondary-button" onClick={() => removeLine(setTarget, target, line.key)}>Remove</button>
       </div>
     ))
+  }
+
+  function latestVisitEntries() {
+    if (!accountEntries.length) return []
+    const latestDate = accountEntries[0].date
+    return accountEntries.filter((entry) => entry.date === latestDate)
+  }
+
+  function printLatestVisit() {
+    const visitEntries = latestVisitEntries()
+    if (!activeAccount || !visitEntries.length) return
+    const printWindow = window.open('', '_blank', 'width=800,height=700')
+    if (!printWindow) {
+      setError('Allow popups to print the monthly visit slip.')
+      return
+    }
+    const total = visitEntries.reduce((sum, entry) => sum + entry.amount, 0)
+    printWindow.document.write(`
+      <html><head><title>Monthly visit slip</title>
+      <style>body{font-family:Arial,sans-serif;padding:24px}h1{color:#0092d7}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:8px;text-align:left}.total{font-size:20px;font-weight:bold}</style>
+      </head><body>
+      <h1>LAUNDRY STATION - MONTHLY VISIT SLIP</h1>
+      <p><strong>${activeAccount.customer}</strong></p>
+      <p>${activeAccount.phone} · ${activeAccount.returnLocation || '-'}</p>
+      <p>Date: ${visitEntries[0].date}</p>
+      <table><thead><tr><th>Service</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>
+      ${visitEntries.map((entry) => `<tr><td>${entry.service}</td><td>${entry.quantity} ${entry.unit}</td><td>${formatMoney(entry.amount)}</td></tr>`).join('')}
+      </tbody></table>
+      <p class="total">Visit total: ${formatMoney(total)}</p>
+      <p>Current account balance: ${formatMoney(balance)}</p>
+      </body></html>`)
+    printWindow.document.close()
+    printWindow.focus()
+    printWindow.print()
+  }
+
+  function whatsappLatestVisit() {
+    const visitEntries = latestVisitEntries()
+    if (!activeAccount || !visitEntries.length) return
+    const total = visitEntries.reduce((sum, entry) => sum + entry.amount, 0)
+    const message = [
+      'Laundry Station monthly visit slip',
+      `Customer: ${activeAccount.customer}`,
+      `Date: ${visitEntries[0].date}`,
+      ...visitEntries.map((entry) => `${entry.service} - ${entry.quantity} ${entry.unit} - ${formatMoney(entry.amount)}`),
+      `Visit total: ${formatMoney(total)}`,
+      `Current balance: ${formatMoney(balance)}`,
+    ].join('\n')
+    window.open(`https://wa.me/91${activeAccount.phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -909,9 +984,17 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                 <p>{activeAccount.phone} · {activeAccount.returnLocation || 'No location'} · {activeAccount.active ? 'Active' : 'Archived'}</p>
                 <h2 style={{ marginBottom: '0.25rem' }}>{formatMoney(balance)}</h2>
                 <p style={{ marginTop: 0 }}>Current monthly balance</p>
-                <button type="button" className="button" disabled={busy || balance <= 0} onClick={squareOff}>
+                <button type="button" className="button" disabled={busy || balance <= 0} onClick={() => squareOff(false)}>
                   Mark paid / Square off
                 </button>
+                <div className="counter-bar" style={{ marginTop: '0.75rem', alignItems: 'end' }}>
+                  <label>Partial payment (₹)
+                    <input type="number" min="0.01" max={(balance / 100).toFixed(2)} step="0.01"
+                      value={partialPaymentAmount} onChange={(event) => setPartialPaymentAmount(event.target.value)} />
+                  </label>
+                  <button type="button" className="secondary-button" disabled={busy || balance <= 0 || !partialPaymentAmount}
+                    onClick={() => squareOff(true)}>Record partial payment</button>
+                </div>
               </div>
 
               {activeAccount.active && (
@@ -946,14 +1029,20 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
               <div className="card">
                 <h3>Visit history</h3>
                 {accountEntries.length === 0 ? <p>No items added yet.</p> : (
-                  <ul className="repeat-list">
-                    {accountEntries.map((entry) => (
-                      <li key={entry.id}>
-                        <span>{entry.date} · <strong>{entry.service}</strong></span>
-                        <span>{entry.quantity} {entry.unit} · {formatMoney(entry.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <div className="counter-bar" style={{ marginBottom: '0.75rem' }}>
+                      <button type="button" className="secondary-button" onClick={printLatestVisit}>Print latest visit slip</button>
+                      <button type="button" className="secondary-button" onClick={whatsappLatestVisit}>WhatsApp latest visit</button>
+                    </div>
+                    <ul className="repeat-list">
+                      {accountEntries.map((entry) => (
+                        <li key={entry.id}>
+                          <span>{entry.date} · <strong>{entry.service}</strong></span>
+                          <span>{entry.quantity} {entry.unit} · {formatMoney(entry.amount)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </div>
 
