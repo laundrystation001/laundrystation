@@ -155,6 +155,8 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
   const canAdvance = open(order) && next
   const balance = order.total - paid
   const canPay = order.status !== 'Cancelled' && balance > 0
+  const orderPayments = payments.filter((payment) => payment.orderId === order.id)
+  const latestPayment = orderPayments.toReversed()[0]
   const canRemind = order.status === 'Ready' ||
     (order.dueDate <= shopDate() && (open(order) || canPay))
 
@@ -193,8 +195,12 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
     balance > 0 ? `Balance due: ${formatMoney(balance)}.` : 'Paid in full.',
   ].join(' ')
 
-  const thankYouMessage = thankYouPayment ? [
-    `Hi ${order.customer}, thank you for your payment of ${formatMoney(thankYouPayment.amount)} via ${paymentMethodLabel(thankYouPayment.method)}.`,
+  const paymentForThankYou = thankYouPayment ?? (latestPayment ? {
+    amount: latestPayment.amount,
+    method: latestPayment.method,
+  } : null)
+  const thankYouMessage = paymentForThankYou ? [
+    `Hi ${order.customer}, thank you for your payment of ${formatMoney(paymentForThankYou.amount)} via ${paymentMethodLabel(paymentForThankYou.method)}.`,
     ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit}`),
     `Order ${order.receipt}. Thank you for visiting Laundry Station!`,
   ].join('\n') : ''
@@ -327,9 +333,9 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
           <button type="submit" className="secondary-button" disabled={busy}>{payingBalance ? 'Confirm full payment' : 'Record payment'}</button>
         </form>
       )}
-      {thankYouPayment && (
+      {paymentForThankYou && (
         <a className="secondary-button" target="_blank" rel="noreferrer"
-          href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(thankYouMessage}`}>
+          href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(thankYouMessage)}`}>
           Send payment thank-you on WhatsApp
         </a>
       )}

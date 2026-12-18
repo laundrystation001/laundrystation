@@ -926,12 +926,18 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
   }
 
   function whatsappThankYou() {
-    if (!activeAccount || !thankYouPayment) return
+    if (!activeAccount) return
+    const latestPayment = accountPayments.toReversed()[0]
+    const payment = thankYouPayment ?? (latestPayment ? {
+      amount: latestPayment.amount,
+      method: latestPayment.method,
+    } : null)
+    if (!payment) return
     const recentItems = accountEntries
       .filter((entry) => entry.date === accountEntries[0]?.date)
       .map((entry) => `${entry.service} · ${entry.quantity} ${entry.unit}`)
     const message = [
-      `Hi ${activeAccount.customer}, thank you for your payment of ${formatMoney(thankYouPayment.amount)} via ${paymentMethodLabel(thankYouPayment.method)}.`,
+      `Hi ${activeAccount.customer}, thank you for your payment of ${formatMoney(payment.amount)} via ${paymentMethodLabel(payment.method)}.`,
       ...(recentItems.length ? ['Items:', ...recentItems] : []),
       'Thank you for visiting Laundry Station!',
     ].join('\n')
@@ -1064,7 +1070,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                   <button type="button" className="secondary-button" disabled={busy || balance <= 0 || !partialPaymentAmount}
                     onClick={() => squareOff(true)}>Record partial payment</button>
                 </div>
-                {thankYouPayment && (
+                {(thankYouPayment || accountPayments.length > 0) && (
                   <button type="button" className="secondary-button" style={{ marginTop: '0.75rem' }}
                     onClick={whatsappThankYou}>Send payment thank-you on WhatsApp</button>
                 )}
