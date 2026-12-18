@@ -60,7 +60,11 @@ function downloadStatementPng({ account, from, to, entries, payments, billed, pa
   }, 'image/png')
 }
 
-export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOrders }) {
+/*
+ * Legacy monthly billing implementation retained for reference.
+ * The replacement component below intentionally leaves this old UI out of the rendered tab.
+ */
+export default function LegacyMonthlyBilling({ snapshot, shopId, onChange, canManageOrders }) {
   const today = shopDate()
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState('')
@@ -582,6 +586,380 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
             </div>
           )}
         </>
+      )}
+
+      {status && <p role="status" style={{ color: '#166534', fontWeight: 700 }}>{status}</p>}
+      {error && <p className="order-error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
+*/
+
+function monthlyAccountBalance(account, entries, payments) {
+  if (!account) return 0
+  const charged = entries
+    .filter((entry) => entry.accountId === account.id && entry.status !== 'Cancelled')
+    .reduce((sum, entry) => sum + entry.amount, 0)
+  const paid = payments
+    .filter((payment) => payment.accountId === account.id)
+    .reduce((sum, payment) => sum + payment.amount, 0)
+  return (account.openingBalance ?? 0) + charged - paid
+}
+
+export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOrders }) {
+  const today = shopDate()
+  const [query, setQuery] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [selectedShop, setSelectedShop] = useState(shopId || shops[0]?.id || 'mussoorie-road')
+  const [quickCategory, setQuickCategory] = useState('all')
+  const [quickItemId, setQuickItemId] = useState(serviceItems[0]?.id ?? '')
+  const [draftLines, setDraftLines] = useState([])
+  const [profileLines, setProfileLines] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+
+  const accounts = snapshot.monthlyAccounts ?? []
+  const entries = snapshot.monthlyEntries ?? []
+  const payments = snapshot.monthlyPayments ?? []
+  const queryTrimmed = query.trim().toLowerCase()
+  const queryPhone = normalizePhone(query)
+  const matchingAccounts = accounts
+    .filter((account) => !queryTrimmed ||
+      account.customer.toLowerCase().includes(queryTrimmed) ||
+      (queryPhone && account.phone.includes(queryPhone)))
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+  const activeAccount = accounts.find((account) => account.id === selectedId) ?? null
+  const accountEntries = activeAccount
+    ? entries.filter((entry) => entry.accountId === activeAccount.id).sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)))
+    : []
+  const accountPayments = activeAccount
+    ? payments.filter((payment) => payment.accountId === activeAccount.id).sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)))
+    : []
+  const balance = monthlyAccountBalance(activeAccount, entries, payments)
+  const filteredQuickItems = quickCategory === 'all'
+    ? serviceItems
+    : serviceItems.filter((item) => item.category === quickCategory)
+
+  function selectQuickCategory(category) {
+    setQuickCategory(category)
+    const first = (category === 'all' ? serviceItems : serviceItems.filter((item) => item.category === category))[0]
+    if (first) setQuickItemId(first.id)
+  }
+
+  function addDraftLine(target, setTarget) {
+    const item = serviceItems.find((candidate) => candidate.id === quickItemId)
+    if (!item) return
+    setTarget([
+      ...target,
+      {
+        key: crypto.randomUUID(),
+        itemId: item.id,
+        name: item.name,
+        category: item.category,
+        unit: item.unit === 'Kg' ? 'kg' : 'item',
+        quantity: '1',
+        amount: item.price.toFixed(2),
+      },
+    ])
+  }
+
+  async function createAccount(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const phone = normalizePhone(form.get('phone'))
+    const existing = accounts.find((account) => account.phone === phone)
+    if (existing) {
+      setSelectedId(existing.id)
+      setCreating(false)
+      setStatus(`${existing.customer} already exists and was selected.`)
+      return
+    }
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      const result = await dataApi('createMonthlyAccount', {
+        operationId: crypto.randomUUID(),
+        customer: form.get('customer'),
+        phone,
+        returnLocation: form.get('returnLocation'),
+      })
+      for (const line of draftLines) {
+        const item = serviceItems.find((candidate) => candidate.id === line.itemId)
+        if (!item) continue
+        await dataApi('addMonthlyEntry', {
+          operationId: crypto.randomUUID(),
+          accountId: result.id,
+          date: today,
+          dueDate: '',
+          shop: selectedShop,
+          category: serviceCategories.find((entry) => entry.id === line.category)?.label ?? line.category,
+          service: line.name,
+          quantity: line.quantity,
+          unit: line.unit,
+          amount: line.amount,
+          notes: '',
+        })
+      }
+      setCreating(false)
+      setSelectedId(result.id)
+      setDraftLines([])
+      setStatus(draftLines.length ? 'Monthly customer and initial visit items added.' : 'Monthly customer added.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function addProfileVisit(event) {
+    event.preventDefault()
+    if (!activeAccount) return
+    if (!profileLines.length) {
+      setError('Add at least one garment or service.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      for (const line of profileLines) {
+        await dataApi('addMonthlyEntry', {
+          operationId: crypto.randomUUID(),
+          accountId: activeAccount.id,
+          date: today,
+          dueDate: '',
+          shop: selectedShop,
+          category: serviceCategories.find((entry) => entry.id === line.category)?.label ?? line.category,
+          service: line.name,
+          quantity: line.quantity,
+          unit: line.unit,
+          amount: line.amount,
+          notes: '',
+        })
+      }
+      setProfileLines([])
+      setStatus('Items added to the monthly customer.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function squareOff() {
+    if (!activeAccount || balance <= 0) return
+    if (!window.confirm(`Mark ${formatMoney(balance)} paid and square off ${activeAccount.customer}?`)) return
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      await dataApi('recordMonthlyPayment', {
+        operationId: crypto.randomUUID(),
+        accountId: activeAccount.id,
+        date: today,
+        amount: (balance / 100).toFixed(2),
+        method: 'Cash',
+        shop: selectedShop,
+      })
+      setStatus('Balance squared off. Later visits will start a fresh balance.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function updateLine(setTarget, target, key, field, value) {
+    setTarget(target.map((line) => line.key === key ? { ...line, [field]: value } : line))
+  }
+
+  function removeLine(setTarget, target, key) {
+    setTarget(target.filter((line) => line.key !== key))
+  }
+
+  function renderLines(target, setTarget) {
+    return target.map((line) => (
+      <div className="card" key={line.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) 1fr 1fr auto', gap: '0.75rem', alignItems: 'end' }}>
+        <strong>{line.name}</strong>
+        <label>Quantity / weight
+          <input value={line.quantity} onChange={(event) => updateLine(setTarget, target, line.key, 'quantity', event.target.value)} />
+        </label>
+        <label>Amount (₹)
+          <input type="number" min="0.01" step="0.01" value={line.amount}
+            onChange={(event) => updateLine(setTarget, target, line.key, 'amount', event.target.value)} />
+        </label>
+        <button type="button" className="secondary-button" onClick={() => removeLine(setTarget, target, line.key)}>Remove</button>
+      </div>
+    ))
+  }
+
+  return (
+    <section className="counter-section">
+      <div className="counter-bar" style={{ justifyContent: 'space-between' }}>
+        <h2 style={{ margin: 0 }}>Monthly billing</h2>
+        <button type="button" className="button" onClick={() => { setCreating(!creating); setStatus(''); setError('') }}>
+          {creating ? 'Cancel' : 'Add customer'}
+        </button>
+      </div>
+
+      {creating && (
+        <form className="card order-form detail-form" onSubmit={createAccount}>
+          <h3>Add monthly customer</h3>
+          <fieldset disabled={busy}>
+            <legend>Choose the shop</legend>
+            <div className="shop-grid">
+              {shops.map((shop) => (
+                <label className="shop-option" key={shop.id}>
+                  <input type="radio" name="monthly-shop" value={shop.id} checked={selectedShop === shop.id}
+                    onChange={() => setSelectedShop(shop.id)} />
+                  {shop.name}
+                </label>
+              ))}
+            </div>
+            <p>Selected shop: {shopName(selectedShop)}</p>
+          </fieldset>
+          <fieldset disabled={busy} className="entry-fields form-grid">
+            <label className="full-width">Company name<input name="customer" required maxLength={100} /></label>
+            <label>Phone number<input name="phone" inputMode="numeric" required pattern="[0-9]{10}" /></label>
+            <label>Location<input name="returnLocation" maxLength={200} /></label>
+          </fieldset>
+
+          <h3>Garments and services</h3>
+          <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <label>Rate card category
+              <select value={quickCategory} onChange={(event) => selectQuickCategory(event.target.value)}>
+                <option value="all">All categories</option>
+                {serviceCategories.filter((item) => item.id !== 'all').map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>Quick-add item
+              <select value={quickItemId} onChange={(event) => setQuickItemId(event.target.value)}>
+                {filteredQuickItems.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.priceLabel})</option>)}
+              </select>
+            </label>
+          </div>
+          <button type="button" className="secondary-button" style={{ width: '100%', marginTop: '0.75rem' }}
+            onClick={() => addDraftLine(draftLines, setDraftLines)}>Add from rate card</button>
+          <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}>
+            {renderLines(draftLines, setDraftLines)}
+          </div>
+          <button className="button" type="submit" disabled={busy} style={{ marginTop: '1rem' }}>
+            {draftLines.length ? 'Add customer and items' : 'Add customer'}
+          </button>
+        </form>
+      )}
+
+      <div className="form-grid order-form">
+        <label>Search monthly customers
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+            placeholder="Company name or phone" />
+        </label>
+      </div>
+
+      {matchingAccounts.length === 0 ? (
+        <p>No monthly customers match.</p>
+      ) : (
+        <div className="orders-layout">
+          <ul className="order-list">
+            {matchingAccounts.map((account) => {
+              const accountBalance = monthlyAccountBalance(account, entries, payments)
+              return (
+                <li key={account.id}>
+                  <button type="button" className="order-card-btn" aria-pressed={account.id === selectedId}
+                    onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
+                    <strong>{account.customer}</strong>
+                    <span className="order-card-meta">{account.phone} · {account.returnLocation || 'No location'}</span>
+                    <span className="order-card-meta">Balance: {formatMoney(accountBalance)}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+
+          {activeAccount ? (
+            <div style={{ display: 'grid', gap: '1rem' }}>
+              <div className="card">
+                <h3>{activeAccount.customer}</h3>
+                <p>{activeAccount.phone} · {activeAccount.returnLocation || 'No location'} · {activeAccount.active ? 'Active' : 'Archived'}</p>
+                <h2 style={{ marginBottom: '0.25rem' }}>{formatMoney(balance)}</h2>
+                <p style={{ marginTop: 0 }}>Current monthly balance</p>
+                <button type="button" className="button" disabled={busy || balance <= 0} onClick={squareOff}>
+                  Mark paid / Square off
+                </button>
+              </div>
+
+              {activeAccount.active && (
+                <form className="card order-form detail-form" onSubmit={addProfileVisit}>
+                  <h3>Add items for this visit</h3>
+                  <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                    <label>Rate card category
+                      <select value={quickCategory} onChange={(event) => selectQuickCategory(event.target.value)}>
+                        <option value="all">All categories</option>
+                        {serviceCategories.filter((item) => item.id !== 'all').map((item) => (
+                          <option key={item.id} value={item.id}>{item.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>Quick-add item
+                      <select value={quickItemId} onChange={(event) => setQuickItemId(event.target.value)}>
+                        {filteredQuickItems.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.priceLabel})</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <button type="button" className="secondary-button" style={{ width: '100%', marginTop: '0.75rem' }}
+                    onClick={() => addDraftLine(profileLines, setProfileLines)}>Add from rate card</button>
+                  <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}>
+                    {renderLines(profileLines, setProfileLines)}
+                  </div>
+                  <button type="submit" className="button" disabled={busy || !profileLines.length} style={{ marginTop: '1rem' }}>
+                    Add items to account
+                  </button>
+                </form>
+              )}
+
+              <div className="card">
+                <h3>Visit history</h3>
+                {accountEntries.length === 0 ? <p>No items added yet.</p> : (
+                  <ul className="repeat-list">
+                    {accountEntries.map((entry) => (
+                      <li key={entry.id}>
+                        <span>{entry.date} · <strong>{entry.service}</strong></span>
+                        <span>{entry.quantity} {entry.unit} · {formatMoney(entry.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="card">
+                <h3>Payment history</h3>
+                {accountPayments.length === 0 ? <p>No payments yet.</p> : (
+                  <ul className="repeat-list">
+                    {accountPayments.map((payment) => (
+                      <li key={payment.id}>
+                        <span>{payment.date} · {payment.method}</span>
+                        <strong>{formatMoney(payment.amount)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="card">
+              <p style={{ margin: 0 }}>Select a monthly customer to view the profile and add items.</p>
+            </div>
+          )}
+        </div>
       )}
 
       {status && <p role="status" style={{ color: '#166534', fontWeight: 700 }}>{status}</p>}

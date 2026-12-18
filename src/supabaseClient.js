@@ -40,7 +40,10 @@ async function rpc(name, args) {
 export async function sharedApi(path, input) {
   if (path === 'session') {
     const { data, error } = await client.auth.getSession()
-    if (error) throw new Error('Could not read the staff session. Try again.')
+    if (error) {
+      await client.auth.signOut({ scope: 'local' })
+      return {}
+    }
     if (!data.session) return {}
     try {
       return await rpc('laundry_session')
@@ -53,7 +56,15 @@ export async function sharedApi(path, input) {
   if (path === 'login') {
     rememberLogin = input.remember
     const { error } = await client.auth.signInWithPassword({ email: input.email, password: input.password })
-    if (error) throw new Error('Sign-in failed. Check your email and password.')
+    if (error) {
+      if (error.message?.toLowerCase().includes('invalid login credentials')) {
+        throw new Error('Sign-in failed. Check your email and password.')
+      }
+      if (error.message?.toLowerCase().includes('fetch')) {
+        throw new Error('Could not reach the sign-in service. Check your internet connection and try again.')
+      }
+      throw new Error(error.message || 'Sign-in failed. Try again.')
+    }
     try {
       return await rpc('laundry_session')
     } catch (failure) {
