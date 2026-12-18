@@ -867,24 +867,42 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
       {matchingAccounts.length === 0 ? (
         <p>No monthly customers match.</p>
       ) : (
-        <div className="orders-layout">
-          <ul className="order-list">
-            {matchingAccounts.map((account) => {
-              const accountBalance = monthlyAccountBalance(account, entries, payments)
-              return (
-                <li key={account.id}>
-                  <button type="button" className="order-card-btn" aria-pressed={account.id === selectedId}
-                    onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
-                    <strong>{account.customer}</strong>
-                    <span className="order-card-meta">{account.phone} · {account.returnLocation || 'No location'}</span>
-                    <span className="order-card-meta">Balance: {formatMoney(accountBalance)}</span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
+        <>
+          {!activeAccount && (
+            <ul className="order-list" style={{ maxWidth: '36rem', marginTop: '1rem' }}>
+              {matchingAccounts.map((account) => {
+                const accountBalance = monthlyAccountBalance(account, entries, payments)
+                return (
+                  <li key={account.id}>
+                    <button type="button" className="order-card-btn"
+                      onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
+                      <strong>{account.customer}</strong>
+                      <span className="order-card-meta">{account.phone} · {account.returnLocation || 'No location'}</span>
+                      <span className="order-card-meta">Balance: {formatMoney(accountBalance)}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
 
-          {activeAccount ? (
+          {activeAccount && (
+            <div className="orders-layout">
+              <ul className="order-list">
+                {matchingAccounts.map((account) => {
+                  const accountBalance = monthlyAccountBalance(account, entries, payments)
+                  return (
+                    <li key={account.id}>
+                      <button type="button" className="order-card-btn" aria-pressed={account.id === selectedId}
+                        onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
+                        <strong>{account.customer}</strong>
+                        <span className="order-card-meta">{account.phone} · {account.returnLocation || 'No location'}</span>
+                        <span className="order-card-meta">Balance: {formatMoney(accountBalance)}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
             <div style={{ display: 'grid', gap: '1rem' }}>
               <div className="card">
                 <h3>{activeAccount.customer}</h3>
@@ -953,12 +971,9 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                 )}
               </div>
             </div>
-          ) : (
-            <div className="card">
-              <p style={{ margin: 0 }}>Select a monthly customer to view the profile and add items.</p>
             </div>
           )}
-        </div>
+        </>
       )}
 
       {status && <p role="status" style={{ color: '#166534', fontWeight: 700 }}>{status}</p>}
