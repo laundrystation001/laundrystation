@@ -794,7 +794,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
     setTarget(target.map((line) => {
       if (line.key !== key) return line
       const next = { ...line, [field]: value }
-      if (field === 'quantity' || field === 'unitPrice') {
+      if (field === 'quantity' || field === 'unitPrice' || field === 'unit') {
         const quantity = Number(next.quantity)
         const unitPrice = Number(next.unitPrice)
         next.amount = Number.isFinite(quantity) && quantity > 0 && Number.isFinite(unitPrice)
