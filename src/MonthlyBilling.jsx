@@ -790,6 +790,27 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
     }
   }
 
+  async function deleteCustomer() {
+    if (!activeAccount || !canManageOrders) return
+    if (!window.confirm(`Delete ${activeAccount.customer} and all of its monthly entries and payments? This cannot be undone.`)) return
+    setBusy(true)
+    setError('')
+    setStatus('')
+    try {
+      await dataApi('deleteMonthlyAccount', {
+        operationId: crypto.randomUUID(),
+        accountId: activeAccount.id,
+      })
+      setSelectedId('')
+      setStatus('Monthly customer deleted.')
+      await onChange()
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function updateLine(setTarget, target, key, field, value) {
     setTarget(target.map((line) => {
       if (line.key !== key) return line
@@ -1022,6 +1043,12 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                   <button type="button" className="secondary-button" disabled={busy || balance <= 0 || !partialPaymentAmount}
                     onClick={() => squareOff(true)}>Record partial payment</button>
                 </div>
+                {canManageOrders && (
+                  <button type="button" className="secondary-button" disabled={busy}
+                    style={{ marginTop: '0.75rem', color: '#b91c1c' }} onClick={deleteCustomer}>
+                    Delete customer
+                  </button>
+                )}
               </div>
 
               {activeAccount.active && (

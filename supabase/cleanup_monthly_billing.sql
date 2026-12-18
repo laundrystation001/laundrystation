@@ -12,5 +12,6 @@ where action in (
   'editMonthlyEntry',
   'deleteMonthlyEntry',
   'recordMonthlyPayment',
-  'setMonthlyAccountActive'
+  'setMonthlyAccountActive',
+  'deleteMonthlyAccount'
 );
