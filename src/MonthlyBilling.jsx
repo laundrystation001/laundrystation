@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { sampleMode } from './backendMode'
 import { dataApi } from './dataClient'
-import { formatMoney, normalizePhone, paymentMethods, shopDate, toPaise } from './orderValues'
+import { formatMoney, normalizePhone, paymentMethods, paymentMethodLabel, shopDate, toPaise } from './orderValues'
 import { serviceCategories, serviceItems } from './services'
 import { shopName, shops } from './shops'
 import { printMonthlyStatementOverBluetooth } from './bluetoothPrint'
@@ -403,7 +403,7 @@ export default function LegacyMonthlyBilling({ snapshot, shopId, onChange, canMa
           {matchingAccounts.slice(0, 8).map((account) => (
             <button type="button" key={account.id} className="secondary-button"
               aria-pressed={activeAccount?.id === account.id}
-              onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
+              onClick={() => { setSelectedId(account.id); setThankYouPayment(null); setStatus(''); setError('') }} >
               {account.customer} · {account.phone}
               {!account.active && ' · Archived'}
             </button>
@@ -561,7 +561,7 @@ export default function LegacyMonthlyBilling({ snapshot, shopId, onChange, canMa
                 <label>Amount received (₹)<input type="number" min="0.01" max={(accountBalance / 100).toFixed(2)}
                   step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} required /></label>
                 <label>Payment method<select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>
-                  {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+                  {paymentMethods.map((method) => <option key={method} value={method}>{paymentMethodLabel(method)}</option>)}
                 </select></label>
                 <label>Received at<select value={paymentShop} onChange={(event) => setPaymentShop(event.target.value)}>
                   {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
@@ -617,6 +617,8 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
   const [draftLines, setDraftLines] = useState([])
   const [profileLines, setProfileLines] = useState([])
   const [partialPaymentAmount, setPartialPaymentAmount] = useState('')
+  const [squareOffMethod, setSquareOffMethod] = useState('UPI')
+  const [thankYouPayment, setThankYouPayment] = useState(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -775,9 +777,10 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
         accountId: activeAccount.id,
         date: today,
         amount: (target / 100).toFixed(2),
-        method: 'Cash',
+        method: squareOffMethod,
         shop: selectedShop,
       })
+      setThankYouPayment({ amount: target, method: squareOffMethod })
       setPartialPaymentAmount('')
       setStatus(partial
         ? 'Partial payment recorded.'
@@ -922,6 +925,19 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
     window.open(`https://wa.me/91${activeAccount.phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
   }
 
+  function whatsappThankYou() {
+    if (!activeAccount || !thankYouPayment) return
+    const recentItems = accountEntries
+      .filter((entry) => entry.date === accountEntries[0]?.date)
+      .map((entry) => `${entry.service} · ${entry.quantity} ${entry.unit}`)
+    const message = [
+      `Hi ${activeAccount.customer}, thank you for your payment of ${formatMoney(thankYouPayment.amount)} via ${paymentMethodLabel(thankYouPayment.method)}.`,
+      ...(recentItems.length ? ['Items:', ...recentItems] : []),
+      'Thank you for visiting Laundry Station!',
+    ].join('\n')
+    window.open(`https://wa.me/91${activeAccount.phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
+  }
+
   return (
     <section className="counter-section">
       <div className="counter-bar" style={{ justifyContent: 'space-between' }}>
@@ -998,7 +1014,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                 return (
                   <li key={account.id}>
                     <button type="button" className="order-card-btn"
-                      onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
+                      onClick={() => { setSelectedId(account.id); setThankYouPayment(null); setStatus(''); setError('') }}>
                       <strong>{account.customer}</strong>
                       <span className="order-card-meta">{account.phone} · {account.returnLocation || 'No location'}</span>
                       <span className="order-card-meta">Balance: {formatMoney(accountBalance)}</span>
@@ -1017,7 +1033,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                   return (
                     <li key={account.id}>
                       <button type="button" className="order-card-btn" aria-pressed={account.id === selectedId}
-                        onClick={() => { setSelectedId(account.id); setStatus(''); setError('') }}>
+                        onClick={() => { setSelectedId(account.id); setThankYouPayment(null); setStatus(''); setError('') }}>
                         <strong>{account.customer}</strong>
                         <span className="order-card-meta">{account.phone} · {account.returnLocation || 'No location'}</span>
                         <span className="order-card-meta">Balance: {formatMoney(accountBalance)}</span>
@@ -1032,6 +1048,11 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                 <p>{activeAccount.phone} · {activeAccount.returnLocation || 'No location'} · {activeAccount.active ? 'Active' : 'Archived'}</p>
                 <h2 style={{ marginBottom: '0.25rem' }}>{formatMoney(balance)}</h2>
                 <p style={{ marginTop: 0 }}>Current monthly balance</p>
+                <label>Payment method
+                  <select value={squareOffMethod} onChange={(event) => setSquareOffMethod(event.target.value)}>
+                    {paymentMethods.map((method) => <option key={method} value={method}>{paymentMethodLabel(method)}</option>)}
+                  </select>
+                </label>
                 <button type="button" className="button" disabled={busy || balance <= 0} onClick={() => squareOff(false)}>
                   Mark paid / Square off
                 </button>
@@ -1043,6 +1064,10 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                   <button type="button" className="secondary-button" disabled={busy || balance <= 0 || !partialPaymentAmount}
                     onClick={() => squareOff(true)}>Record partial payment</button>
                 </div>
+                {thankYouPayment && (
+                  <button type="button" className="secondary-button" style={{ marginTop: '0.75rem' }}
+                    onClick={whatsappThankYou}>Send payment thank-you on WhatsApp</button>
+                )}
                 {canManageOrders && (
                   <button type="button" className="secondary-button" disabled={busy}
                     style={{ marginTop: '0.75rem', color: '#b91c1c' }} onClick={deleteCustomer}>

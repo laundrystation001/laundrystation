@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sampleMode } from './backendMode'
 import { useDataWrite } from './dataClient'
-import { amountPaid, formatMoney, formatSlipDate, isEditableOrder, lineRate, lineTotal, matchesOrderFilter, nextOrderStatus, normalizePhone, paymentMethods, pricingRows, shopDate } from './orderValues'
+import { amountPaid, formatMoney, formatSlipDate, isEditableOrder, lineRate, lineTotal, matchesOrderFilter, nextOrderStatus, normalizePhone, paymentMethods, paymentMethodLabel, pricingRows, shopDate, toPaise } from './orderValues'
 import { branchDetails, businessGstin, businessWhatsApp } from './businessDetails'
 import { shopName, shops } from './shops'
 import { printReceiptOverBluetooth } from './bluetoothPrint'
@@ -147,6 +147,7 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(null)
   const [payingBalance, setPayingBalance] = useState(false)
+  const [thankYouPayment, setThankYouPayment] = useState(null)
   const [btBusy, setBtBusy] = useState(false)
   const [btMessage, setBtMessage] = useState('')
   const paid = amountPaid(order, payments)
@@ -167,7 +168,9 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
   function recordPayment(event) {
     event.preventDefault()
     const form = event.currentTarget
-    write('recordPayment', { ...Object.fromEntries(new FormData(form)), orderId: order.id }, () => {
+    const fields = Object.fromEntries(new FormData(form))
+    write('recordPayment', { ...fields, orderId: order.id }, () => {
+      setThankYouPayment({ amount: toPaise(fields.amount), method: fields.method })
       form.reset()
       setPayingBalance(false)
       onChange()
@@ -189,6 +192,12 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
       : order.status === 'Collected' ? '' : `Your scheduled return date is ${formatSlipDate(order.dueDate)}. Please contact us to confirm pickup or delivery.`,
     balance > 0 ? `Balance due: ${formatMoney(balance)}.` : 'Paid in full.',
   ].join(' ')
+
+  const thankYouMessage = thankYouPayment ? [
+    `Hi ${order.customer}, thank you for your payment of ${formatMoney(thankYouPayment.amount)} via ${paymentMethodLabel(thankYouPayment.method)}.`,
+    ...order.lines.map((line) => `${line.description} · ${line.quantity} ${line.unit}`),
+    `Order ${order.receipt}. Thank you for visiting Laundry Station!`,
+  ].join('\n') : ''
 
   async function handleBluetoothPrint(forceSelect = false) {
     setBtBusy(true)
@@ -307,7 +316,7 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
           <label>Payment method
             <select name="method" required defaultValue="">
               <option value="" disabled>Choose payment method</option>
-              {paymentMethods.map((method) => <option key={method}>{method}</option>)}
+              {paymentMethods.map((method) => <option key={method} value={method}>{paymentMethodLabel(method)}</option>)}
             </select>
           </label>
           <label>Payment received at
@@ -317,6 +326,12 @@ function OrderDetails({ order, payments, canCancel, canManageOrders, onChange, o
           </label>
           <button type="submit" className="secondary-button" disabled={busy}>{payingBalance ? 'Confirm full payment' : 'Record payment'}</button>
         </form>
+      )}
+      {thankYouPayment && (
+        <a className="secondary-button" target="_blank" rel="noreferrer"
+          href={`https://wa.me/91${order.phone}?text=${encodeURIComponent(thankYouMessage}`}>
+          Send payment thank-you on WhatsApp
+        </a>
       )}
       {busy && <p role="status">Saving change…</p>}
       {error && <p className="order-error" role="alert">{error} You can retry the same operation.</p>}

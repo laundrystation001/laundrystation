@@ -85,6 +85,7 @@ export function matchesOrderFilter(order, payments, filter, today = shopDate()) 
 
 export const nextOrderStatus = { Received: 'Ready', Processing: 'Ready', Ready: 'Collected' }
 export const paymentMethods = ['UPI', 'CASH']
+export const paymentMethodLabel = (method) => method === 'CASH' ? 'Cash' : method === 'UPI' ? 'UPI' : method
 export const expenseCategories = ['Supplies', 'Rent', 'Electricity', 'Delivery', 'Repairs', 'Wages', 'Other']
 
 export function amountPaid(order, payments) {
