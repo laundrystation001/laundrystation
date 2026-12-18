@@ -724,6 +724,20 @@ button:disabled {
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .counter-nav,
+  .counter-bar {
+    overflow-x: auto;
+  }
+
+  .counter-section .button,
+  .counter-section .secondary-button {
+    min-height: 2.75rem;
+  }
+
+  .orders-layout {
+    gap: 0.75rem;
+  }
 }
 
 @media print {

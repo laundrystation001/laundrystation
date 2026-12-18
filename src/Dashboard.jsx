@@ -20,7 +20,7 @@ function readShopPreference() {
 
 const tabs = { orders: 'Orders', entry: 'New order', monthly: 'Monthly billing', requests: 'Website requests', finance: 'Finance' }
 
-function Counter({ actor, canCancel, canManageOrders, signOut }) {
+function Counter({ actor, canCancel, canManageOrders, signOut, online }) {
   const [tab, setTab] = useState('entry')
   const [shopId, setShopId] = useState(readShopPreference)
   const [preferenceUnavailable, setPreferenceUnavailable] = useState(false)
@@ -31,15 +31,21 @@ function Counter({ actor, canCancel, canManageOrders, signOut }) {
   const [entryVersion, setEntryVersion] = useState(0)
   const [draftDirty, setDraftDirty] = useState(false)
   const [error, setError] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastSync, setLastSync] = useState(null)
   const selectedShop = shops.find((shop) => shop.id === shopId)
 
   async function refresh() {
+    setRefreshing(true)
     try {
       const data = await dataApi('snapshot')
       setSnapshot(data)
+      setLastSync(new Date())
       setError('')
     } catch (failure) {
       setError(failure.message)
+    } finally {
+      setRefreshing(false)
     }
   }
 
@@ -121,6 +127,8 @@ function Counter({ actor, canCancel, canManageOrders, signOut }) {
         <div className="dash-meta">
           {selectedShop && <span className="dash-shop-pill">Shop: {selectedShop.name}</span>}
           <p className="dash-actor">Staff: <strong>{actor}</strong></p>
+          {lastSync && <p className="dash-actor">Synced: {lastSync.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
+          {!online && <p className="order-error" style={{ margin: 0 }}>Offline — writes may fail until connection returns.</p>}
         </div>
         <button className="secondary-button" type="button" onClick={leaveCounter}>Sign out</button>
       </div>
@@ -132,7 +140,9 @@ function Counter({ actor, canCancel, canManageOrders, signOut }) {
             {snapshot && tabBadges[id] > 0 && <span className="nav-badge">{tabBadges[id]}</span>}
           </button>
         ))}
-        <button className="secondary-button" type="button" onClick={refresh} style={{ marginLeft: 'auto' }}>Refresh</button>
+        <button className="secondary-button" type="button" onClick={refresh} disabled={refreshing} style={{ marginLeft: 'auto' }}>
+          {refreshing ? 'Refreshing…' : 'Refresh'}
+        </button>
       </nav>
       {error && <p className="order-error" role="alert">{error} Use Refresh to retry.</p>}
       {!snapshot && !error && <p role="status">Loading records…</p>}
@@ -276,7 +286,7 @@ export default function Dashboard() {
           {!session && !error && <p role="status">Checking sign-in…</p>}
           {!session && error && <button className="secondary-button" onClick={loadSession}>Retry</button>}
           {session?.actor ? <Counter actor={session.actor} canCancel={session.canCancel}
-            canManageOrders={session.canManageOrders} signOut={() => switchSession()} /> : session && (sampleMode ? (
+            canManageOrders={session.canManageOrders} signOut={() => switchSession()} online={online} /> : session && (sampleMode ? (
             <section className="card order-form">
               <h2>Choose a demo staff profile</h2>
               <div className="counter-bar">
