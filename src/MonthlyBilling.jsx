@@ -63,7 +63,6 @@ function downloadStatementPng({ account, from, to, entries, payments, billed, pa
 /*
  * Legacy monthly billing implementation retained for reference.
  * The replacement component below intentionally leaves this old UI out of the rendered tab.
- */
 export default function LegacyMonthlyBilling({ snapshot, shopId, onChange, canManageOrders }) {
   const today = shopDate()
   const [query, setQuery] = useState('')
