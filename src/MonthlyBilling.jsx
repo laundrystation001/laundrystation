@@ -661,8 +661,9 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
         category: item.category,
         unit: item.unit === 'Kg' ? 'kg' : 'item',
         quantity: '1',
-        basePrice: item.price,
+        unitPrice: item.price.toFixed(2),
         amount: item.price.toFixed(2),
+        notes: '',
       },
     ])
   }
@@ -702,7 +703,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
           quantity: line.quantity,
           unit: line.unit,
           amount: line.amount,
-          notes: '',
+          notes: line.notes,
         })
       }
       setCreating(false)
@@ -740,7 +741,7 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
           quantity: line.quantity,
           unit: line.unit,
           amount: line.amount,
-          notes: '',
+          notes: line.notes,
         })
       }
       setProfileLines([])
@@ -792,14 +793,15 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
   function updateLine(setTarget, target, key, field, value) {
     setTarget(target.map((line) => {
       if (line.key !== key) return line
-      if (field === 'quantity') {
-        const quantity = Number(value)
-        const recalculated = Number.isFinite(quantity) && quantity > 0
-          ? (Number(line.basePrice) * quantity).toFixed(2)
-          : line.amount
-        return { ...line, quantity: value, amount: recalculated }
+      const next = { ...line, [field]: value }
+      if (field === 'quantity' || field === 'unitPrice') {
+        const quantity = Number(next.quantity)
+        const unitPrice = Number(next.unitPrice)
+        next.amount = Number.isFinite(quantity) && quantity > 0 && Number.isFinite(unitPrice)
+          ? (quantity * unitPrice).toFixed(2)
+          : next.amount
       }
-      return { ...line, [field]: value }
+      return next
     }))
   }
 
@@ -808,20 +810,45 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
   }
 
   function renderLines(target, setTarget) {
-    return target.map((line) => (
-      <div className="card" key={line.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) 1fr 1fr auto', gap: '0.75rem', alignItems: 'end' }}>
-        <strong>{line.name}</strong>
-        <label>Quantity / weight
-          <input type="number" min={line.unit === 'kg' ? '0.001' : '1'}
-            step={line.unit === 'kg' ? '0.001' : '1'} value={line.quantity}
-            onChange={(event) => updateLine(setTarget, target, line.key, 'quantity', event.target.value)} />
-        </label>
-        <label>Amount (₹)
-          <input type="number" min="0.01" step="0.01" value={line.amount}
-            onChange={(event) => updateLine(setTarget, target, line.key, 'amount', event.target.value)} />
-        </label>
-        <button type="button" className="secondary-button" onClick={() => removeLine(setTarget, target, line.key)}>Remove</button>
-      </div>
+    return target.map((line, index) => (
+      <fieldset className="card order-group" key={line.key}>
+        <legend>Line {index + 1}</legend>
+        <div className="form-grid">
+          <label>
+            Garment or service
+            <input value={line.name} required maxLength={120}
+              onChange={(event) => updateLine(setTarget, target, line.key, 'name', event.target.value)} />
+          </label>
+          <label>
+            Unit
+            <select value={line.unit} onChange={(event) => updateLine(setTarget, target, line.key, 'unit', event.target.value)}>
+              <option value="item">Per item</option>
+              <option value="kg">Per kg</option>
+            </select>
+          </label>
+          <label>
+            {line.unit === 'kg' ? 'Weight (kg)' : 'Quantity'}
+            <input type="number" inputMode="decimal" value={line.quantity} required
+              min={line.unit === 'kg' ? '0.001' : '1'}
+              step={line.unit === 'kg' ? '0.001' : '1'}
+              onChange={(event) => updateLine(setTarget, target, line.key, 'quantity', event.target.value)} />
+          </label>
+          <label>
+            Unit price (₹)
+            <input type="number" inputMode="decimal" min="0" step="0.01" value={line.unitPrice} required
+              onChange={(event) => updateLine(setTarget, target, line.key, 'unitPrice', event.target.value)} />
+          </label>
+          <label className="full-width">
+            Notes (optional)
+            <textarea rows={2} maxLength={500} value={line.notes}
+              onChange={(event) => updateLine(setTarget, target, line.key, 'notes', event.target.value)} />
+          </label>
+        </div>
+        <div className="line-actions">
+          <strong>Line total {formatMoney(toPaise(line.amount))}</strong>
+          <button type="button" className="secondary-button" onClick={() => removeLine(setTarget, target, line.key)}>Remove</button>
+        </div>
+      </fieldset>
     ))
   }
 
