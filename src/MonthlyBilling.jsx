@@ -624,6 +624,8 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  const [btBusy, setBtBusy] = useState(false)
+  const [btMessage, setBtMessage] = useState('')
 
   const accounts = snapshot.monthlyAccounts ?? []
   const entries = snapshot.monthlyEntries ?? []
@@ -1136,13 +1138,13 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                   <>
                     <div className="counter-bar" style={{ marginBottom: '0.75rem' }}>
                       <button type="button" className="secondary-button" onClick={printLatestVisit}>Print latest visit slip</button>
+                      <button type="button" className="secondary-button" onClick={whatsappLatestVisit}>WhatsApp latest visit</button>
                       <button type="button" className="secondary-button" disabled={btBusy} onClick={() => printLatestVisitBluetooth(false)}>
                         {btBusy ? 'Printing BT…' : 'Bluetooth print (COM15)'}
                       </button>
                       <button type="button" className="secondary-button" disabled={btBusy} onClick={() => printLatestVisitBluetooth(true)}>
                         Select BT port
                       </button>
-                      <button type="button" className="secondary-button" onClick={whatsappLatestVisit}>WhatsApp latest visit</button>
                     </div>
                     {btMessage && <p className="status" role="status">{btMessage}</p>}
                     <ul className="repeat-list">
