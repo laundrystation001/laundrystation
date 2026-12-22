@@ -4,7 +4,7 @@ import { dataApi } from './dataClient'
 import { formatMoney, normalizePhone, paymentMethods, paymentMethodLabel, shopDate, toPaise } from './orderValues'
 import { serviceCategories, serviceItems } from './services'
 import { shopName, shops } from './shops'
-import { printMonthlyStatementOverBluetooth } from './bluetoothPrint'
+import { printMonthlyStatementOverBluetooth, printMonthlyVisitOverBluetooth } from './bluetoothPrint'
 
 function monthlyBalance(account, entries, payments) {
   const charged = entries
@@ -85,6 +85,8 @@ export default function LegacyMonthlyBilling({ snapshot, shopId, onChange, canMa
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  const [btBusy, setBtBusy] = useState(false)
+  const [btMessage, setBtMessage] = useState('')
 
   const accounts = snapshot.monthlyAccounts ?? []
   const allEntries = snapshot.monthlyEntries ?? []
@@ -910,6 +912,23 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
     printWindow.print()
   }
 
+  async function printLatestVisitBluetooth(forceSelect = false) {
+    const visitEntries = latestVisitEntries()
+    if (!activeAccount || !visitEntries.length) return
+    setBtBusy(true)
+    setBtMessage('')
+    try {
+      await printMonthlyVisitOverBluetooth(activeAccount, visitEntries, balance, { forceSelect })
+      setBtMessage('Monthly visit slip sent to the Bluetooth printer.')
+    } catch (failure) {
+      if (failure?.name !== 'NotFoundError') {
+        setBtMessage(failure?.message || 'Bluetooth print failed.')
+      }
+    } finally {
+      setBtBusy(false)
+    }
+  }
+
   function whatsappLatestVisit() {
     const visitEntries = latestVisitEntries()
     if (!activeAccount || !visitEntries.length) return
@@ -1117,8 +1136,15 @@ export default function MonthlyBilling({ snapshot, shopId, onChange, canManageOr
                   <>
                     <div className="counter-bar" style={{ marginBottom: '0.75rem' }}>
                       <button type="button" className="secondary-button" onClick={printLatestVisit}>Print latest visit slip</button>
+                      <button type="button" className="secondary-button" disabled={btBusy} onClick={() => printLatestVisitBluetooth(false)}>
+                        {btBusy ? 'Printing BT…' : 'Bluetooth print (COM15)'}
+                      </button>
+                      <button type="button" className="secondary-button" disabled={btBusy} onClick={() => printLatestVisitBluetooth(true)}>
+                        Select BT port
+                      </button>
                       <button type="button" className="secondary-button" onClick={whatsappLatestVisit}>WhatsApp latest visit</button>
                     </div>
+                    {btMessage && <p className="status" role="status">{btMessage}</p>}
                     <ul className="repeat-list">
                       {accountEntries.map((entry) => (
                         <li key={entry.id}>

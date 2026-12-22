@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildEscPosReceipt } from '../src/bluetoothPrint.js'
+import { buildEscPosMonthlyVisit, buildEscPosReceipt } from '../src/bluetoothPrint.js'
 import { lineRate, lineTotal, orderPricing } from '../src/orderValues.js'
 
 test('receipt line rate supports current price and older unitPrice shapes', () => {
@@ -8,6 +8,20 @@ test('receipt line rate supports current price and older unitPrice shapes', () =
   assert.equal(lineRate({ unitPrice: 6000, quantity: 1, unit: 'kg' }), 6000)
   assert.equal(lineTotal({ price: '60', quantity: '1', unit: 'kg' }), 6000)
   assert.equal(lineTotal({ unitPrice: 6000, quantity: '1', unit: 'kg' }), 6000)
+})
+
+test('monthly visit Bluetooth payload contains the latest visit and balance', () => {
+  const account = { customer: 'Monthly Customer', phone: '9876543210', shop: 'mussoorie-road' }
+  const entries = [
+    { date: '2026-12-21', service: 'Wash & Steam Iron', quantity: 2, unit: 'kg', amount: 16000 },
+  ]
+  const text = Buffer.from(buildEscPosMonthlyVisit(account, entries, 24000)).toString('latin1')
+
+  assert.match(text, /MONTHLY VISIT SLIP/)
+  assert.match(text, /Monthly Customer/)
+  assert.match(text, /Wash & Steam Iron/)
+  assert.match(text, /VISIT TOTAL/)
+  assert.match(text, /CURRENT BALANCE/)
 })
 
 test('buildEscPosReceipt formats compact 80mm ESC/POS payload with GSTIN and date', () => {

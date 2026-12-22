@@ -247,6 +247,103 @@ export function buildEscPosMonthlyStatement(account, entries, payments, from, to
   return new Uint8Array(out)
 }
 
+export function buildEscPosMonthlyVisit(account, visitEntries, balance, { logoBytes = null } = {}) {
+  const width = FONT_A_WIDTH
+  const divider = '='.repeat(width)
+  const subDivider = '-'.repeat(width)
+  const visitTotal = visitEntries.reduce((sum, entry) => sum + (entry.amount || 0), 0)
+  const out = []
+
+  const pushBytes = (arr) => {
+    for (let i = 0; i < arr.length; i++) out.push(arr[i])
+  }
+  const pushLine = (text = '') => pushBytes(encodeAscii(text + '\n'))
+
+  pushBytes(CMD.init)
+  pushBytes(CMD.lineSpacingTight)
+  pushBytes(CMD.fontA)
+  pushBytes(CMD.boldOn)
+  pushBytes(CMD.alignCenter)
+
+  if (logoBytes && logoBytes.length > 0) {
+    pushBytes(logoBytes)
+    pushLine('')
+  }
+
+  pushBytes(CMD.doubleOn)
+  pushLine('LAUNDRY STATION')
+  pushLine('MONTHLY VISIT SLIP')
+  pushBytes(CMD.normalSize)
+  pushBytes(CMD.boldOff)
+  pushLine(shopName(account.shop || ''))
+  pushLine(`GSTIN: ${businessGstin}`)
+
+  pushBytes(CMD.alignLeft)
+  pushLine(divider)
+  pushBytes(CMD.boldOn)
+  pushLine(`Cust: ${account.customer} (${account.phone})`)
+  pushBytes(CMD.boldOff)
+  pushLine(`Date: ${formatSlipDate(visitEntries[0]?.date || '')}`)
+  pushLine(subDivider)
+  pushLine(twoCol('Item / Qty', 'Amount', width))
+  pushLine(subDivider)
+
+  for (const entry of visitEntries) {
+    const qty = `${entry.quantity} ${entry.unit}`
+    const amt = asciiMoney(entry.amount || 0)
+    const label = `${entry.service} (${qty})`
+    if (label.length + amt.length + 1 <= width) {
+      pushLine(twoCol(label, amt, width))
+    } else {
+      wrapText(entry.service, width).forEach((part) => pushLine(part))
+      pushLine(twoCol(`  x ${qty}`, amt, width))
+    }
+  }
+
+  pushLine(subDivider)
+  pushBytes(CMD.alignRight)
+  pushLine(`VISIT TOTAL  ${asciiMoney(visitTotal)}`)
+  pushLine(`CURRENT BALANCE  ${asciiMoney(balance)}`)
+  pushBytes(CMD.normalSize)
+  pushBytes(CMD.boldOff)
+  pushBytes(CMD.alignLeft)
+  pushLine(divider)
+  pushBytes(CMD.alignCenter)
+  pushLine('Thank you!')
+  pushLine('')
+  pushLine('')
+  pushBytes(CMD.partialCut)
+
+  return new Uint8Array(out)
+}
+
+export async function printMonthlyVisitOverBluetooth(account, visitEntries, balance, { forceSelect = false } = {}) {
+  if (typeof navigator === 'undefined' || !('serial' in navigator)) {
+    throw new Error('Web Serial is not supported in this browser. Open the dashboard in Chrome or Edge.')
+  }
+  let port = null
+  if (!forceSelect) {
+    const granted = await navigator.serial.getPorts()
+    if (granted.length > 0) port = granted[0]
+  }
+  if (!port) port = await navigator.serial.requestPort()
+  const logoBytes = await loadLogoRasterBytes('/laundry-emblem-print.png')
+  const payload = buildEscPosMonthlyVisit(account, visitEntries, balance, { logoBytes })
+  if (!port.writable) await port.open({ baudRate: 115200 })
+  const writer = port.writable.getWriter()
+  try {
+    for (let offset = 0; offset < payload.length; offset += CHUNK_SIZE) {
+      await writer.write(payload.slice(offset, offset + CHUNK_SIZE))
+      if (offset + CHUNK_SIZE < payload.length) {
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS))
+      }
+    }
+  } finally {
+    writer.releaseLock()
+    await port.close()
+  }
+}
+
 /**
  * Sends an order slip directly to a Bluetooth serial printer (e.g. COM15) via Web Serial API.
  */
