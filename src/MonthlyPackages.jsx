@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { printMonthlyPackageOverBluetooth } from './bluetoothPrint'
 import { dataApi } from './dataClient'
 import {
   buildPackageWhatsAppMessage,
@@ -45,6 +46,8 @@ export default function MonthlyPackages({ snapshot, shopId, onChange, canManageO
 
   // Feedback & last logged dropoff for quick WhatsApp
   const [lastDropoff, setLastDropoff] = useState(null)
+  const [btBusy, setBtBusy] = useState(false)
+  const [btMessage, setBtMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -213,6 +216,23 @@ export default function MonthlyPackages({ snapshot, shopId, onChange, canManageO
     const dropoffKg = dropoffOverride ?? (lastDropoff?.packageId === activePkg.id ? lastDropoff.weightKg : null)
     const msg = buildPackageWhatsAppMessage({ pkg: activePkg, summary: activeSummary, dropoffKg })
     openWhatsApp(activePkg.phone, msg)
+  }
+
+  async function printPackageBluetooth(forceSelect = false) {
+    if (!activePkg || !activeSummary) return
+    setBtBusy(true)
+    setBtMessage('')
+    try {
+      const latestUsage = activeUsages[0] ?? null
+      await printMonthlyPackageOverBluetooth(activePkg, activeSummary, latestUsage, { forceSelect })
+      setBtMessage('Monthly package slip sent to the Bluetooth printer.')
+    } catch (failure) {
+      if (failure?.name !== 'NotFoundError') {
+        setBtMessage(failure?.message || 'Bluetooth print failed.')
+      }
+    } finally {
+      setBtBusy(false)
+    }
   }
 
   return (
@@ -396,6 +416,22 @@ export default function MonthlyPackages({ snapshot, shopId, onChange, canManageO
                       <button
                         type="button"
                         className="secondary-button"
+                        disabled={btBusy}
+                        onClick={() => printPackageBluetooth(false)}
+                      >
+                        {btBusy ? 'Printing BT…' : 'Bluetooth print (COM15)'}
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={btBusy}
+                        onClick={() => printPackageBluetooth(true)}
+                      >
+                        Select BT port
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary-button"
                         onClick={() => {
                           setRenewing(!renewing)
                           setPlanId(activePkg.planId)
@@ -422,6 +458,7 @@ export default function MonthlyPackages({ snapshot, shopId, onChange, canManageO
                       )}
                     </div>
                   </div>
+                  {btMessage && <p className="status" role="status">{btMessage}</p>}
 
                   <div className="shop-grid" style={{ marginTop: '1rem' }}>
                     <div className="card">

@@ -1,5 +1,5 @@
 import { businessGstin } from './businessDetails.js'
-import { formatMoney, formatSlipDate, lineTotal, pricingRows } from './orderValues.js'
+import { formatKg, formatMoney, formatSlipDate, lineTotal, pricingRows } from './orderValues.js'
 import { shopName } from './shops.js'
 
 const FONT_A_WIDTH = 48
@@ -315,6 +315,100 @@ export function buildEscPosMonthlyVisit(account, visitEntries, balance, { logoBy
   pushBytes(CMD.partialCut)
 
   return new Uint8Array(out)
+}
+
+export function buildEscPosMonthlyPackage(pkg, summary, latestUsage = null, { logoBytes = null } = {}) {
+  const width = FONT_A_WIDTH
+  const divider = '='.repeat(width)
+  const subDivider = '-'.repeat(width)
+  const out = []
+
+  const pushBytes = (arr) => {
+    for (let i = 0; i < arr.length; i++) out.push(arr[i])
+  }
+  const pushLine = (text = '') => pushBytes(encodeAscii(text + '\n'))
+
+  pushBytes(CMD.init)
+  pushBytes(CMD.lineSpacingTight)
+  pushBytes(CMD.fontA)
+  pushBytes(CMD.boldOn)
+  pushBytes(CMD.alignCenter)
+
+  if (logoBytes && logoBytes.length > 0) {
+    pushBytes(logoBytes)
+    pushLine('')
+  }
+
+  pushBytes(CMD.doubleOn)
+  pushLine('LAUNDRY STATION')
+  pushLine('MONTHLY PACKAGE SLIP')
+  pushBytes(CMD.normalSize)
+  pushBytes(CMD.boldOff)
+  pushLine(shopName(pkg.shop || ''))
+  pushLine(`GSTIN: ${businessGstin}`)
+
+  pushBytes(CMD.alignLeft)
+  pushLine(divider)
+  pushBytes(CMD.boldOn)
+  pushLine(`Cust: ${pkg.customer} (${pkg.phone})`)
+  pushBytes(CMD.boldOff)
+  pushLine(`Plan: ${pkg.planName} (${asciiMoney(pkg.amount || 0)})`)
+  pushLine(`Valid: ${formatSlipDate(pkg.startDate)} to ${formatSlipDate(pkg.endDate)}`)
+
+  if (latestUsage) {
+    pushLine(subDivider)
+    pushLine(twoCol(`Drop-off (${formatSlipDate(latestUsage.date)})`, `${formatKg(latestUsage.weightKg)} kg`, width))
+    if (latestUsage.notes) {
+      wrapText(`Note: ${latestUsage.notes}`, width).forEach((part) => pushLine(part))
+    }
+  }
+
+  pushLine(subDivider)
+  pushLine(twoCol('Total Plan', `${formatKg(summary.totalKg)} kg`, width))
+  pushLine(twoCol('Used Weight', `${formatKg(summary.usedKg)} kg`, width))
+  pushBytes(CMD.boldOn)
+  pushLine(twoCol('REMAINING WEIGHT', `${formatKg(summary.remainingKg)} kg`, width))
+  pushLine(twoCol('VALIDITY LEFT', summary.expired ? 'EXPIRED' : `${summary.daysLeft} ${summary.daysLeft === 1 ? 'day' : 'days'}`, width))
+  pushBytes(CMD.boldOff)
+  pushLine(divider)
+  pushBytes(CMD.alignCenter)
+  pushLine('Thank you!')
+  pushLine('')
+  pushLine('')
+  pushBytes(CMD.partialCut)
+
+  return new Uint8Array(out)
+}
+
+async function writeEscPosOverSerial(payload, { forceSelect = false } = {}) {
+  if (typeof navigator === 'undefined' || !('serial' in navigator)) {
+    throw new Error('Web Serial is not supported in this browser. Open the dashboard in Chrome or Edge.')
+  }
+  let port = null
+  if (!forceSelect) {
+    const granted = await navigator.serial.getPorts()
+    if (granted.length > 0) port = granted[0]
+  }
+  if (!port) port = await navigator.serial.requestPort()
+  if (!port.writable) await port.open({ baudRate: 115200 })
+  const writer = port.writable.getWriter()
+  try {
+    for (let offset = 0; offset < payload.length; offset += CHUNK_SIZE) {
+      await writer.write(payload.slice(offset, offset + CHUNK_SIZE))
+      if (offset + CHUNK_SIZE < payload.length) {
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_DELAY_MS))
+      }
+    }
+  } finally {
+    writer.releaseLock()
+    await port.close()
+  }
+}
+
+export async function printMonthlyPackageOverBluetooth(pkg, summary, latestUsage = null, { forceSelect = false } = {}) {
+  const logoBytes = await loadLogoRasterBytes('/laundry-emblem-print.png')
+  const payload = buildEscPosMonthlyPackage(pkg, summary, latestUsage, { logoBytes })
+  await writeEscPosOverSerial(payload, { forceSelect })
 }
 
 export async function printMonthlyVisitOverBluetooth(account, visitEntries, balance, { forceSelect = false } = {}) {

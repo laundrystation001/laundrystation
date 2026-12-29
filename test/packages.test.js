@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { createSampleStore } from '../server/sampleStore.js'
+import { buildEscPosMonthlyPackage } from '../src/bluetoothPrint.js'
 import {
   addDaysToIsoDate,
   buildPackageWhatsAppMessage,
@@ -57,6 +58,13 @@ test('packageSummary and buildPackageWhatsAppMessage report remaining kg and day
   assert.match(message, /Clothes given today: 20 kg/)
   assert.match(message, /30 kg left out of 50 kg/)
   assert.match(message, /20 days left \(expires 18\/01\/2027\)/)
+
+  const slip = Buffer.from(buildEscPosMonthlyPackage(pkg, summary, { date: today, weightKg: 20, notes: '20 kg wash' })).toString('ascii')
+  assert.match(slip, /MONTHLY PACKAGE SLIP/)
+  assert.match(slip, /50 Kg Wash & Steam Iron/)
+  assert.match(slip, /REMAINING WEIGHT/)
+  assert.match(slip, /30 kg/)
+  assert.match(slip, /20 days/)
 })
 
 test('sampleStore handles 20kg and 50kg packages, drop-offs, over-weight rejection, and renewal', () => {
