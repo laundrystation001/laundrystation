@@ -115,3 +115,9 @@ export const serviceItems = [
   { id: 'iron-bedsheet-single', category: 'steam-iron', name: 'Bedsheet (Steam Iron - Single)', price: 20, priceLabel: '₹20', unit: 'piece', imageKey: 'iron-bedsheet', image: '/services/bedsheet.jpg' },
   { id: 'iron-bedsheet-double', category: 'steam-iron', name: 'Bedsheet (Steam Iron - Double)', price: 30, priceLabel: '₹30', unit: 'piece', imageKey: 'iron-bedsheet', image: '/services/bedsheet.jpg' },
 ]
+
+export const monthlyPackagePlans = [
+  { id: 'pkg-10kg', name: '10 Kg Wash & Steam Iron', kg: 10, priceRupees: 700, pricePaise: 70000, defaultDays: 30 },
+  { id: 'pkg-20kg', name: '20 Kg Wash & Steam Iron', kg: 20, priceRupees: 1300, pricePaise: 130000, defaultDays: 30 },
+  { id: 'pkg-50kg', name: '50 Kg Wash & Steam Iron', kg: 50, priceRupees: 3000, pricePaise: 300000, defaultDays: 30 },
+]

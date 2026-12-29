@@ -8,6 +8,8 @@ const writes = new Set([
   '/createOrder', '/editOrder', '/changeStatus', '/deleteOrder', '/recordPayment', '/recordExpense',
   '/createMonthlyAccount', '/addMonthlyEntry', '/editMonthlyEntry', '/deleteMonthlyEntry',
   '/recordMonthlyPayment', '/setMonthlyAccountActive',
+  '/createPackageMember', '/addPackageUsage', '/deletePackageUsage',
+  '/renewPackageMember', '/deletePackageMember',
 ])
 
 async function readBody(request) {

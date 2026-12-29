@@ -92,3 +92,51 @@ export function amountPaid(order, payments) {
   return payments.filter((payment) => payment.orderId === order.id)
     .reduce((sum, payment) => sum + payment.amount, 0)
 }
+
+export function diffDaysIso(fromIso, toIso) {
+  const [y1, m1, d1] = String(fromIso).split('-').map(Number)
+  const [y2, m2, d2] = String(toIso).split('-').map(Number)
+  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return 0
+  const utc1 = Date.UTC(y1, m1 - 1, d1)
+  const utc2 = Date.UTC(y2, m2 - 1, d2)
+  return Math.round((utc2 - utc1) / (24 * 60 * 60 * 1000))
+}
+
+export function formatKg(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return '0'
+  return Number(num.toFixed(3)).toString()
+}
+
+export function packageSummary(pkg, usages, today = shopDate()) {
+  const totalKg = Number(pkg.totalKg) || 0
+  const usedGrams = usages
+    .filter((u) => u.packageId === pkg.id)
+    .reduce((sum, u) => sum + Math.round(Number(u.weightKg) * 1000), 0)
+  const totalGrams = Math.round(totalKg * 1000)
+  const remainingGrams = Math.max(0, totalGrams - usedGrams)
+  const usedKg = usedGrams / 1000
+  const remainingKg = remainingGrams / 1000
+  const daysLeft = diffDaysIso(today, pkg.endDate)
+  const expired = daysLeft < 0
+  const exhausted = remainingGrams <= 0
+  return { totalKg, usedKg, remainingKg, daysLeft, expired, exhausted }
+}
+
+export function buildPackageWhatsAppMessage({ pkg, summary, dropoffKg = null }) {
+  const lines = [
+    `Hi ${pkg.customer},`,
+    `Laundry Station Monthly Package Update (${pkg.planName})`,
+  ]
+  if (dropoffKg != null && Number(dropoffKg) > 0) {
+    lines.push(`Clothes given today: ${formatKg(dropoffKg)} kg`)
+  }
+  lines.push(`Remaining weight: ${formatKg(summary.remainingKg)} kg left out of ${formatKg(summary.totalKg)} kg`)
+  if (summary.expired) {
+    lines.push(`Package status: Expired on ${formatSlipDate(pkg.endDate)}`)
+  } else {
+    lines.push(`Validity left: ${summary.daysLeft} ${summary.daysLeft === 1 ? 'day' : 'days'} left (expires ${formatSlipDate(pkg.endDate)})`)
+  }
+  lines.push('Thank you for choosing Laundry Station!')
+  return lines.join('\n')
+}

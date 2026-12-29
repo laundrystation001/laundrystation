@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { shops } from '../src/shops.js'
-import { services } from '../src/services.js'
-import { amountPaid, expenseCategories, isEditableOrder, lineTotal, nextOrderStatus, normalizePhone, orderPricing, shopDate, toPaise } from '../src/orderValues.js'
+import { monthlyPackagePlans, services } from '../src/services.js'
+import { addDaysToIsoDate, amountPaid, expenseCategories, isEditableOrder, lineTotal, nextOrderStatus, normalizePhone, orderPricing, shopDate, toPaise } from '../src/orderValues.js'
 
 const demoCustomers = [{ phone: '0000000001', name: 'Demo Customer' }]
 
@@ -83,6 +83,8 @@ export function createSampleStore() {
   const monthlyAccounts = []
   const monthlyEntries = []
   const monthlyPayments = []
+  const monthlyPackages = []
+  const monthlyPackageUsages = []
   const operations = new Map()
   let nextReceipt = 1
 
@@ -294,10 +296,146 @@ export function createSampleStore() {
     return { id: account.id }
   }
 
+  function resolvePlan(planId) {
+    const plan = monthlyPackagePlans.find((item) => item.id === planId)
+    requireValue(plan, 'Choose a valid monthly package.')
+    return plan
+  }
+
+  function createPackageMember(input, actor, at) {
+    const customer = field(input.customer, 100, 'a customer name')
+    const phone = phoneNumber(input.phone)
+    const plan = resolvePlan(input.planId)
+    const shop = shopId(input.shop)
+    const method = field(input.method, 60, 'a payment method')
+    const today = shopDate(new Date(at))
+    const startDate = input.startDate ? dateField(input.startDate, 'a start date') : today
+    requireValue(startDate <= today, 'Start date cannot be in the future.')
+    const validityDays = input.validityDays == null || input.validityDays === '' ? plan.defaultDays : Number(input.validityDays)
+    requireValue(Number.isInteger(validityDays) && validityDays >= 1 && validityDays <= 365, 'Validity days must be between 1 and 365.')
+    requireValue(!monthlyPackages.some((item) => item.phone === phone && item.active), 'This phone already has an active monthly package.')
+    const pkg = {
+      id: randomUUID(),
+      customer,
+      phone,
+      planId: plan.id,
+      planName: plan.name,
+      totalKg: plan.kg,
+      amount: plan.pricePaise,
+      method,
+      shop,
+      startDate,
+      endDate: addDaysToIsoDate(startDate, validityDays),
+      validityDays,
+      active: true,
+      actorId: 'demo-staff',
+      actor,
+      createdAt: at,
+      updatedAt: at,
+    }
+    monthlyPackages.push(pkg)
+    return { id: pkg.id }
+  }
+
+  function addPackageUsage(input, actor, at) {
+    const pkg = monthlyPackages.find((item) => item.id === input.packageId && item.active)
+    requireValue(pkg, 'Choose an active monthly package.')
+    const today = shopDate(new Date(at))
+    const date = input.date ? dateField(input.date, 'a drop-off date') : today
+    requireValue(date <= today && date >= pkg.startDate, 'Check the drop-off date.')
+    requireValue(date <= pkg.endDate && today <= pkg.endDate, 'This monthly package has expired. Renew the package to continue.')
+    const shop = shopId(input.shop)
+    requireValue(typeof input.weightKg === 'string' && /^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(input.weightKg) && Number(input.weightKg) > 0, 'Enter a valid weight in kg.')
+    const weightGrams = Math.round(Number(input.weightKg) * 1000)
+    const usedGrams = monthlyPackageUsages
+      .filter((u) => u.packageId === pkg.id)
+      .reduce((sum, u) => sum + Math.round(Number(u.weightKg) * 1000), 0)
+    const totalGrams = Math.round(Number(pkg.totalKg) * 1000)
+    requireValue(usedGrams + weightGrams <= totalGrams, `Only ${(totalGrams - usedGrams) / 1000} kg remaining in this package.`)
+    const notes = field(input.notes ?? '', 500, 'notes', false)
+    const usage = {
+      id: randomUUID(),
+      packageId: pkg.id,
+      date,
+      shop,
+      weightKg: Number(input.weightKg),
+      notes,
+      actorId: 'demo-staff',
+      actor,
+      at,
+    }
+    monthlyPackageUsages.push(usage)
+    pkg.updatedAt = at
+    return { id: usage.id }
+  }
+
+  function deletePackageUsage(input, actor, at) {
+    requireValue(actor === 'Demo Owner', 'Only the owner can delete package entries.')
+    const index = monthlyPackageUsages.findIndex((item) => item.id === input.usageId)
+    requireValue(index >= 0, 'Package drop-off entry not found.')
+    const [usage] = monthlyPackageUsages.splice(index, 1)
+    const pkg = monthlyPackages.find((item) => item.id === usage.packageId)
+    if (pkg) pkg.updatedAt = at
+    return { id: usage.id }
+  }
+
+  function renewPackageMember(input, actor, at) {
+    const existing = monthlyPackages.find((item) => item.id === input.packageId)
+    requireValue(existing, 'Package member not found.')
+    const plan = resolvePlan(input.planId)
+    const shop = shopId(input.shop)
+    const method = field(input.method, 60, 'a payment method')
+    const today = shopDate(new Date(at))
+    const startDate = input.startDate ? dateField(input.startDate, 'a start date') : today
+    requireValue(startDate <= today, 'Start date cannot be in the future.')
+    const validityDays = input.validityDays == null || input.validityDays === '' ? plan.defaultDays : Number(input.validityDays)
+    requireValue(Number.isInteger(validityDays) && validityDays >= 1 && validityDays <= 365, 'Validity days must be between 1 and 365.')
+    for (const item of monthlyPackages) {
+      if (item.phone === existing.phone && item.active) {
+        item.active = false
+        item.updatedAt = at
+      }
+    }
+    const pkg = {
+      id: randomUUID(),
+      customer: existing.customer,
+      phone: existing.phone,
+      planId: plan.id,
+      planName: plan.name,
+      totalKg: plan.kg,
+      amount: plan.pricePaise,
+      method,
+      shop,
+      startDate,
+      endDate: addDaysToIsoDate(startDate, validityDays),
+      validityDays,
+      active: true,
+      actorId: 'demo-staff',
+      actor,
+      createdAt: at,
+      updatedAt: at,
+    }
+    monthlyPackages.push(pkg)
+    return { id: pkg.id }
+  }
+
+  function deletePackageMember(input, actor) {
+    requireValue(actor === 'Demo Owner', 'Only the owner can delete package members.')
+    const index = monthlyPackages.findIndex((item) => item.id === input.packageId)
+    requireValue(index >= 0, 'Package member not found.')
+    const [pkg] = monthlyPackages.splice(index, 1)
+    for (let i = monthlyPackageUsages.length - 1; i >= 0; i--) {
+      if (monthlyPackageUsages[i].packageId === pkg.id) monthlyPackageUsages.splice(i, 1)
+    }
+    return { id: pkg.id }
+  }
+
   const actions = {
     createOrder, editOrder, changeStatus, deleteOrder, recordPayment, recordExpense,
     createMonthlyAccount, addMonthlyEntry, editMonthlyEntry, deleteMonthlyEntry,
     recordMonthlyPayment, setMonthlyAccountActive,
+    createPackageMember, addPackageUsage, deletePackageUsage,
+    renewPackageMember, deletePackageMember,
   }
 
   return {
@@ -307,6 +445,7 @@ export function createSampleStore() {
       return {
         orders, payments, expenses, requests, customers: [...customers.values()],
         monthlyAccounts, monthlyEntries, monthlyPayments,
+        monthlyPackages, monthlyPackageUsages,
       }
     },
 

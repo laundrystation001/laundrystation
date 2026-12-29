@@ -4,6 +4,7 @@ import { dataApi } from './dataClient'
 import { liveMode, sampleMode } from './backendMode'
 import Finance from './Finance'
 import MonthlyBilling from './MonthlyBilling'
+import MonthlyPackages from './MonthlyPackages'
 import Orders from './Orders'
 import { shops } from './shops'
 import WalkInOrder from './WalkInOrder'
@@ -18,7 +19,7 @@ function readShopPreference() {
   }
 }
 
-const tabs = { orders: 'Orders', entry: 'New order', monthly: 'Monthly billing', requests: 'Website requests', finance: 'Finance' }
+const tabs = { orders: 'Orders', entry: 'New order', monthly: 'Monthly billing', packages: 'Monthly package', requests: 'Website requests', finance: 'Finance' }
 
 function Counter({ actor, canCancel, canManageOrders, signOut, online }) {
   const [tab, setTab] = useState('entry')
@@ -175,6 +176,7 @@ function Counter({ actor, canCancel, canManageOrders, signOut, online }) {
           canManageOrders={canManageOrders} onChange={refresh} onRepeatOrder={startRepeatOrder} />
       )}
       {snapshot && tab === 'monthly' && <MonthlyBilling snapshot={snapshot} shopId={shopId} onChange={refresh} canManageOrders={canManageOrders} />}
+      {snapshot && tab === 'packages' && <MonthlyPackages snapshot={snapshot} shopId={shopId} onChange={refresh} canManageOrders={canManageOrders} />}
       {snapshot && tab === 'finance' && <Finance snapshot={snapshot} shopId={shopId} onChange={refresh} />}
       {snapshot && tab === 'requests' && (
         <section className="counter-section">
