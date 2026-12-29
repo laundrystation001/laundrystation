@@ -276,265 +276,301 @@ export default function MonthlyPackages({ snapshot, shopId, onChange, canManageO
         </form>
       )}
 
-      <div className="card" style={{ marginBottom: '1rem' }}>
-        <div className="counter-bar" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+      <div className="form-grid order-form" style={{ marginTop: '0.75rem' }}>
+        <label>
+          Search package members
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search member by name or phone…"
-            style={{ flex: '1 1 220px' }}
+            placeholder="Customer name or phone"
           />
-          <div className="counter-bar" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
-            {FILTERS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={filter === item ? 'button' : 'secondary-button'}
-                onClick={() => setFilter(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
+        </label>
+        <div className="counter-bar" style={{ gap: '0.4rem', flexWrap: 'wrap', alignSelf: 'end' }}>
+          {FILTERS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={filter === item ? 'button' : 'secondary-button'}
+              onClick={() => setFilter(item)}
+            >
+              {item}
+            </button>
+          ))}
         </div>
-
-        {matchingPackages.length === 0 ? (
-          <p style={{ marginTop: '0.75rem', marginBottom: 0 }}>No monthly package members match this filter.</p>
-        ) : (
-          <div className="shop-grid" style={{ marginTop: '1rem' }}>
-            {matchingPackages.map(({ pkg, summary }) => {
-              const isSelected = pkg.id === activePkg?.id
-              const statusLabel = !pkg.active
-                ? 'Replaced'
-                : summary.expired
-                  ? `Expired (${formatSlipDate(pkg.endDate)})`
-                  : summary.exhausted
-                    ? '0 kg left'
-                    : `${summary.daysLeft} ${summary.daysLeft === 1 ? 'day' : 'days'} left`
-              return (
-                <button
-                  key={pkg.id}
-                  type="button"
-                  className="card"
-                  onClick={() => {
-                    setSelectedId(pkg.id)
-                    setRenewing(false)
-                    setStatus('')
-                    setError('')
-                  }}
-                  style={{
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    border: isSelected ? '2px solid #0092d7' : undefined,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
-                    <strong>{pkg.customer}</strong>
-                    <span>{pkg.phone}</span>
-                  </div>
-                  <p style={{ margin: '0.35rem 0' }}>{pkg.planName} · {formatMoney(pkg.amount)}</p>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', fontWeight: 700 }}>
-                    <span style={{ color: summary.exhausted ? '#b91c1c' : '#0369a1' }}>
-                      {formatKg(summary.remainingKg)} / {formatKg(summary.totalKg)} kg left
-                    </span>
-                    <span style={{ color: summary.expired ? '#b91c1c' : summary.daysLeft <= 5 ? '#b45309' : '#166534' }}>
-                      {statusLabel}
-                    </span>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        )}
       </div>
 
       {status && <p role="status" style={{ color: '#166534', fontWeight: 700 }}>{status}</p>}
       {error && <p className="order-error" role="alert">{error}</p>}
 
-      {activePkg && activeSummary && (
+      {matchingPackages.length === 0 ? (
+        <p>No monthly package members match this filter.</p>
+      ) : (
         <>
-          <div className="card" style={{ marginBottom: '1rem' }}>
-            <div className="counter-bar" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <div>
-                <h3 style={{ margin: 0 }}>{activePkg.customer} · {activePkg.phone}</h3>
-                <p style={{ margin: '0.25rem 0 0' }}>
-                  {activePkg.planName} ({formatMoney(activePkg.amount)} via {paymentMethodLabel(activePkg.method)} · {shopName(activePkg.shop)})
-                </p>
-              </div>
-              <div className="counter-bar" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={() => sendPackageWhatsApp()}
-                >
-                  Send WhatsApp update
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    setRenewing(!renewing)
-                    setPlanId(activePkg.planId)
-                    setStartDate(today)
-                    setValidityDays(String(activePkg.validityDays || 30))
-                  }}
-                >
-                  {renewing ? 'Cancel renewal' : 'Renew / new plan'}
-                </button>
-                {canManageOrders && (
-                  <button type="button" className="secondary-button" disabled={busy} onClick={deleteMember}>
-                    Delete
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="shop-grid" style={{ marginTop: '1rem' }}>
-              <div className="card">
-                <small>Remaining weight</small>
-                <p style={{ fontSize: '1.35rem', fontWeight: 800, margin: '0.25rem 0 0', color: activeSummary.exhausted ? '#b91c1c' : '#0369a1' }}>
-                  {formatKg(activeSummary.remainingKg)} kg left
-                </p>
-                <small>{formatKg(activeSummary.usedKg)} kg used of {formatKg(activeSummary.totalKg)} kg</small>
-              </div>
-              <div className="card">
-                <small>Package validity</small>
-                <p style={{ fontSize: '1.35rem', fontWeight: 800, margin: '0.25rem 0 0', color: activeSummary.expired ? '#b91c1c' : '#166534' }}>
-                  {activeSummary.expired ? 'Expired' : `${activeSummary.daysLeft} ${activeSummary.daysLeft === 1 ? 'day' : 'days'} left`}
-                </p>
-                <small>{formatSlipDate(activePkg.startDate)} → {formatSlipDate(activePkg.endDate)} ({activePkg.validityDays} days)</small>
-              </div>
-            </div>
-          </div>
-
-          {renewing && (
-            <form className="card order-form detail-form" onSubmit={renewPackage} style={{ marginBottom: '1rem' }}>
-              <h3>Renew package for {activePkg.customer}</h3>
-              <fieldset disabled={busy} className="entry-fields form-grid">
-                <label>
-                  Package plan
-                  <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
-                    {monthlyPackagePlans.map((plan) => (
-                      <option key={plan.id} value={plan.id}>
-                        {plan.name} — ₹{plan.priceRupees}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>Start date<input type="date" value={startDate} max={today} onChange={(e) => setStartDate(e.target.value)} required /></label>
-                <label>Validity (days)<input type="number" min="1" max="365" value={validityDays} onChange={(e) => setValidityDays(e.target.value)} required /></label>
-                <label>
-                  Payment method
-                  <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                    {paymentMethods.map((m) => (
-                      <option key={m} value={m}>{paymentMethodLabel(m)}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Received at
-                  <select value={memberShop} onChange={(e) => setMemberShop(e.target.value)}>
-                    {shops.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </label>
-              </fieldset>
-              <div className="counter-bar">
-                <button type="submit" className="button" disabled={busy}>
-                  {busy ? 'Renewing…' : 'Confirm renewal'}
-                </button>
-              </div>
-            </form>
+          {!activePkg && (
+            <ul className="order-list" style={{ maxWidth: '36rem', marginTop: '1rem' }}>
+              {matchingPackages.map(({ pkg, summary }) => {
+                const statusLabel = !pkg.active
+                  ? 'Replaced'
+                  : summary.expired
+                    ? `Expired (${formatSlipDate(pkg.endDate)})`
+                    : summary.exhausted
+                      ? '0 kg left'
+                      : `${summary.daysLeft} ${summary.daysLeft === 1 ? 'day' : 'days'} left`
+                return (
+                  <li key={pkg.id}>
+                    <button
+                      type="button"
+                      className="order-card-btn"
+                      onClick={() => {
+                        setSelectedId(pkg.id)
+                        setRenewing(false)
+                        setStatus('')
+                        setError('')
+                      }}
+                    >
+                      <strong>{pkg.customer}</strong>
+                      <span className="order-card-meta">{pkg.phone} · {pkg.planName}</span>
+                      <span className="order-card-meta">
+                        {formatKg(summary.remainingKg)} / {formatKg(summary.totalKg)} kg left · {statusLabel}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
           )}
 
-          {activePkg.active && !activeSummary.expired && !activeSummary.exhausted && (
-            <form className="card order-form detail-form" onSubmit={logDropoff} style={{ marginBottom: '1rem' }}>
-              <h3>Record cloth drop-off</h3>
-              <fieldset disabled={busy} className="entry-fields form-grid">
-                <label>
-                  Weight given (kg)
-                  <input
-                    type="number"
-                    min="0.001"
-                    max={activeSummary.remainingKg}
-                    step="0.001"
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
-                    placeholder={`Max ${formatKg(activeSummary.remainingKg)} kg`}
-                    required
-                  />
-                </label>
-                <label>
-                  Date
-                  <input
-                    type="date"
-                    value={visitDate}
-                    min={activePkg.startDate}
-                    max={today < activePkg.endDate ? today : activePkg.endDate}
-                    onChange={(e) => setVisitDate(e.target.value)}
-                    required
-                  />
-                </label>
-                <label>
-                  Shop
-                  <select value={visitShop} onChange={(e) => setVisitShop(e.target.value)}>
-                    {shops.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="full-width">
-                  Notes (optional)
-                  <input
-                    value={visitNotes}
-                    onChange={(e) => setVisitNotes(e.target.value)}
-                    maxLength={500}
-                    placeholder="e.g. 12 shirts, 4 jeans"
-                  />
-                </label>
-              </fieldset>
-              <div className="counter-bar">
-                <button type="submit" className="button" disabled={busy}>
-                  {busy ? 'Saving…' : 'Save drop-off'}
-                </button>
-                {lastDropoff?.packageId === activePkg.id && (
-                  <button type="button" className="secondary-button" onClick={() => sendPackageWhatsApp()}>
-                    Send WhatsApp ({formatKg(activeSummary.remainingKg)} kg left)
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
+          {activePkg && activeSummary && (
+            <div className="orders-layout" style={{ marginTop: '1rem' }}>
+              <ul className="order-list">
+                {matchingPackages.map(({ pkg, summary }) => {
+                  const statusLabel = !pkg.active
+                    ? 'Replaced'
+                    : summary.expired
+                      ? `Expired (${formatSlipDate(pkg.endDate)})`
+                      : summary.exhausted
+                        ? '0 kg left'
+                        : `${summary.daysLeft} ${summary.daysLeft === 1 ? 'day' : 'days'} left`
+                  return (
+                    <li key={pkg.id}>
+                      <button
+                        type="button"
+                        className="order-card-btn"
+                        aria-current={pkg.id === activePkg.id ? 'true' : undefined}
+                        onClick={() => {
+                          setSelectedId(pkg.id)
+                          setRenewing(false)
+                          setStatus('')
+                          setError('')
+                        }}
+                      >
+                        <strong>{pkg.customer}</strong>
+                        <span className="order-card-meta">{pkg.phone} · {pkg.planName}</span>
+                        <span className="order-card-meta">
+                          {formatKg(summary.remainingKg)} / {formatKg(summary.totalKg)} kg left · {statusLabel}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
 
-          <div className="card">
-            <h3>Cloth drop-off history</h3>
-            {activeUsages.length === 0 ? (
-              <p>No clothes dropped off under this package yet.</p>
-            ) : (
-              <ul className="repeat-list">
-                {activeUsages.map((usage) => (
-                  <li key={usage.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
-                    <span>
-                      <strong>{formatKg(usage.weightKg)} kg</strong> · {formatSlipDate(usage.date)} · {shopName(usage.shop)}
-                      {usage.notes ? ` · ${usage.notes}` : ''} · <em>{usage.actor}</em>
-                    </span>
-                    {canManageOrders && (
+              <div className="order-detail">
+                <div className="card" style={{ marginBottom: '1rem' }}>
+                  <div className="counter-bar" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div>
+                      <h3 style={{ margin: 0 }}>{activePkg.customer} · {activePkg.phone}</h3>
+                      <p style={{ margin: '0.25rem 0 0' }}>
+                        {activePkg.planName} ({formatMoney(activePkg.amount)} via {paymentMethodLabel(activePkg.method)} · {shopName(activePkg.shop)})
+                      </p>
+                    </div>
+                    <div className="counter-bar" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="button"
+                        onClick={() => sendPackageWhatsApp()}
+                      >
+                        Send WhatsApp update
+                      </button>
                       <button
                         type="button"
                         className="secondary-button"
-                        disabled={busy}
-                        onClick={() => deleteUsage(usage.id)}
+                        onClick={() => {
+                          setRenewing(!renewing)
+                          setPlanId(activePkg.planId)
+                          setStartDate(today)
+                          setValidityDays(String(activePkg.validityDays || 30))
+                        }}
                       >
-                        Remove
+                        {renewing ? 'Cancel renewal' : 'Renew / new plan'}
                       </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => {
+                          setSelectedId('')
+                          setRenewing(false)
+                        }}
+                      >
+                        All members
+                      </button>
+                      {canManageOrders && (
+                        <button type="button" className="secondary-button" disabled={busy} onClick={deleteMember}>
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="shop-grid" style={{ marginTop: '1rem' }}>
+                    <div className="card">
+                      <small>Remaining weight</small>
+                      <p style={{ fontSize: '1.35rem', fontWeight: 800, margin: '0.25rem 0 0', color: activeSummary.exhausted ? '#b91c1c' : '#0369a1' }}>
+                        {formatKg(activeSummary.remainingKg)} kg left
+                      </p>
+                      <small>{formatKg(activeSummary.usedKg)} kg used of {formatKg(activeSummary.totalKg)} kg</small>
+                    </div>
+                    <div className="card">
+                      <small>Package validity</small>
+                      <p style={{ fontSize: '1.35rem', fontWeight: 800, margin: '0.25rem 0 0', color: activeSummary.expired ? '#b91c1c' : '#166534' }}>
+                        {activeSummary.expired ? 'Expired' : `${activeSummary.daysLeft} ${activeSummary.daysLeft === 1 ? 'day' : 'days'} left`}
+                      </p>
+                      <small>{formatSlipDate(activePkg.startDate)} → {formatSlipDate(activePkg.endDate)} ({activePkg.validityDays} days)</small>
+                    </div>
+                  </div>
+                </div>
+
+                {renewing && (
+                  <form className="card order-form detail-form" onSubmit={renewPackage} style={{ marginBottom: '1rem' }}>
+                    <h3>Renew package for {activePkg.customer}</h3>
+                    <fieldset disabled={busy} className="entry-fields form-grid">
+                      <label>
+                        Package plan
+                        <select value={planId} onChange={(e) => setPlanId(e.target.value)}>
+                          {monthlyPackagePlans.map((plan) => (
+                            <option key={plan.id} value={plan.id}>
+                              {plan.name} — ₹{plan.priceRupees}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>Start date<input type="date" value={startDate} max={today} onChange={(e) => setStartDate(e.target.value)} required /></label>
+                      <label>Validity (days)<input type="number" min="1" max="365" value={validityDays} onChange={(e) => setValidityDays(e.target.value)} required /></label>
+                      <label>
+                        Payment method
+                        <select value={method} onChange={(e) => setMethod(e.target.value)}>
+                          {paymentMethods.map((m) => (
+                            <option key={m} value={m}>{paymentMethodLabel(m)}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Received at
+                        <select value={memberShop} onChange={(e) => setMemberShop(e.target.value)}>
+                          {shops.map((s) => (
+                            <option key={s.id} value={s.id}>{s.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </fieldset>
+                    <div className="counter-bar">
+                      <button type="submit" className="button" disabled={busy}>
+                        {busy ? 'Renewing…' : 'Confirm renewal'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {activePkg.active && !activeSummary.expired && !activeSummary.exhausted && (
+                  <form className="card order-form detail-form" onSubmit={logDropoff} style={{ marginBottom: '1rem' }}>
+                    <h3>Record cloth drop-off</h3>
+                    <fieldset disabled={busy} className="entry-fields form-grid">
+                      <label>
+                        Weight given (kg)
+                        <input
+                          type="number"
+                          min="0.001"
+                          max={activeSummary.remainingKg}
+                          step="0.001"
+                          value={weightKg}
+                          onChange={(e) => setWeightKg(e.target.value)}
+                          placeholder={`Max ${formatKg(activeSummary.remainingKg)} kg`}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Date
+                        <input
+                          type="date"
+                          value={visitDate}
+                          min={activePkg.startDate}
+                          max={today < activePkg.endDate ? today : activePkg.endDate}
+                          onChange={(e) => setVisitDate(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Shop
+                        <select value={visitShop} onChange={(e) => setVisitShop(e.target.value)}>
+                          {shops.map((s) => (
+                            <option key={s.id} value={s.id}>{s.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="full-width">
+                        Notes (optional)
+                        <input
+                          value={visitNotes}
+                          onChange={(e) => setVisitNotes(e.target.value)}
+                          maxLength={500}
+                          placeholder="e.g. 12 shirts, 4 jeans"
+                        />
+                      </label>
+                    </fieldset>
+                    <div className="counter-bar">
+                      <button type="submit" className="button" disabled={busy}>
+                        {busy ? 'Saving…' : 'Save drop-off'}
+                      </button>
+                      {lastDropoff?.packageId === activePkg.id && (
+                        <button type="button" className="secondary-button" onClick={() => sendPackageWhatsApp()}>
+                          Send WhatsApp ({formatKg(activeSummary.remainingKg)} kg left)
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                )}
+
+                <div className="card">
+                  <h3>Cloth drop-off history</h3>
+                  {activeUsages.length === 0 ? (
+                    <p>No clothes dropped off under this package yet.</p>
+                  ) : (
+                    <ul className="repeat-list">
+                      {activeUsages.map((usage) => (
+                        <li key={usage.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+                          <span>
+                            <strong>{formatKg(usage.weightKg)} kg</strong> · {formatSlipDate(usage.date)} · {shopName(usage.shop)}
+                            {usage.notes ? ` · ${usage.notes}` : ''} · <em>{usage.actor}</em>
+                          </span>
+                          {canManageOrders && (
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              disabled={busy}
+                              onClick={() => deleteUsage(usage.id)}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>
